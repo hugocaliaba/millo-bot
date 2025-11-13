@@ -4,7 +4,7 @@ from binance.client import Client
 from binance.exceptions import BinanceAPIException
 from dotenv import load_dotenv
 import math
-
+from buy import log_buy_order_details
 
 # Load API keys from .env
 load_dotenv()
@@ -15,11 +15,18 @@ SECRET_KEY = os.getenv("Testnet_Secret_Key")
 client = Client(API_KEY, SECRET_KEY, testnet=True)
 
 # Bot parameters
-TRADE_SYMBOL = "BTCUSDT"
-SELL_MARGIN = 0.005  # 0.5% above buy price
+BALANCE_SYMBOL = "USDT" # The coin of the account balance
+TRADE_SYMBOL = "BTCUSDT" 
+SELL_MARGIN = 0.001  # 0.1% above buy price
 TRADE_SIZE = 0.02  # 2% of balance per trade
 PRICE_CHANGE_THRESHOLD = 0.003  # 0.3% price movement to rebuy
+
 last_buy_price = None
+
+# Get current account balance
+def get_balance():
+    balance = float(client.get_asset_balance(asset=BALANCE_SYMBOL)["free"])
+    return balance
 
 # Get current market price
 def get_price():
@@ -38,10 +45,10 @@ def get_min_trade_size():
     return None, None  # Default fallback
 
 # Calculate trade size based on available USDT balance and Binance precision.
-def get_trade_size():
+def get_amount_to_buy():
     try:
-        balance = float(client.get_asset_balance(asset="USDT")["free"])
-        trade_size = (balance * TRADE_SIZE) / get_price()
+        balance = get_balance()
+        amount_to_buy = (balance * TRADE_SIZE) / get_price()
 
         # Get min trade size and step size
         _, step_size = get_min_trade_size()
@@ -51,27 +58,26 @@ def get_trade_size():
             step_size_decimals = abs(int(math.log10(step_size)))
 
             # Round trade_size to the allowed decimal places
-            trade_size = round(math.floor(trade_size / step_size) * step_size, step_size_decimals)
+            amount_to_buy = round(math.floor(amount_to_buy / step_size) * step_size, step_size_decimals)
 
-        return trade_size
+        return amount_to_buy
     except Exception as e:
         print(f"Error fetching trade size: {e}")
     return None
 
-# Calculate trade size based on account balance
 
-# Place a market buy order
 def place_market_buy():
     """Place a market buy order if trade size meets minimum requirements."""
+
+    balance = get_balance()
+    print(f'Starting buying process. Balance before buying is: {balance} {BALANCE_SYMBOL}')
     global last_buy_price
 
     try:
-        trade_size = get_trade_size()
+        amount_to_buy = get_amount_to_buy()
         min_trade_size, _ = get_min_trade_size()  # Unpack minQty and stepSize
 
-        print(f"Trade size: {trade_size}, Min trade size: {min_trade_size}")
-
-        if trade_size is None or trade_size <= 0:
+        if amount_to_buy is None or amount_to_buy <= 0:
             print("Invalid trade size. Skipping buy order.")
             return None
 
@@ -79,15 +85,21 @@ def place_market_buy():
             print("Failed to fetch minimum trade size. Order will not be placed.")
             return None
 
-        if trade_size < min_trade_size:
-            print(f"Trade size {trade_size} is below min required {min_trade_size}. Order skipped.")
+        if amount_to_buy < min_trade_size:
+            print(f"Amount to buy {amount_to_buy} is below min required {min_trade_size}. Order skipped.")
             return None
 
-        # Execute market buy order
-        order = client.order_market_buy(symbol=TRADE_SYMBOL, quantity=trade_size)
-        last_buy_price = get_price()
+        # Place market BUY order
+        order = client.order_market_buy(symbol=TRADE_SYMBOL, quantity=amount_to_buy)
 
-        print(f"Bought {trade_size} {TRADE_SYMBOL} at {last_buy_price}")
+        # Log the order details for this buy
+        log_buy_order_details(order)
+
+        # Get balance again to see balance after buying
+        balance = get_balance() 
+        print(f'Balance after buying is: {balance} {BALANCE_SYMBOL}')
+
+        last_buy_price = get_price()
         return last_buy_price
 
     except BinanceAPIException as e:
@@ -118,10 +130,10 @@ def trade_loop():
             print('current price:', current_price)
 
             if last_buy_price is None:
-                print('attempting initial buy...')
+                print('There is no last buy price, so we will buy at the current price.')
                 last_buy_price = place_market_buy()
                 if last_buy_price:
-                    place_limit_sell(last_buy_price, get_trade_size())
+                    place_limit_sell(last_buy_price, get_amount_to_buy())
                 continue
 
             price_change = abs(current_price - last_buy_price) / last_buy_price
@@ -129,7 +141,7 @@ def trade_loop():
             if price_change >= PRICE_CHANGE_THRESHOLD:
                 last_buy_price = place_market_buy()
                 if last_buy_price:
-                    place_limit_sell(last_buy_price, get_trade_size())
+                    place_limit_sell(last_buy_price, get_amount_to_buy())
 
             time.sleep(5)  # Avoid hitting rate limits
         except Exception as e:
