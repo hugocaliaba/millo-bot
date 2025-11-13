@@ -1,7 +1,7 @@
 from datetime import datetime
 
 def log_buy_order_details(order):
-    """Logs important details of a Binance BUY order (market) in a clear way."""
+    """Logs important details of a Binance Market Buy order."""
     print("\n=== BUY ORDER EXECUTED ===")
     
     # Timestamp

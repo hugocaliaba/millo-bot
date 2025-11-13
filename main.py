@@ -5,6 +5,7 @@ from binance.exceptions import BinanceAPIException
 from dotenv import load_dotenv
 import math
 from buy import log_buy_order_details
+from enums.buy_order_status import BuyOrderStatus
 
 # Load API keys from .env
 load_dotenv()
@@ -71,6 +72,7 @@ def place_market_buy():
 
     balance = get_balance()
     print(f'Starting buying process. Balance before buying is: {balance} {BALANCE_SYMBOL}')
+
     global last_buy_price
 
     try:
@@ -89,7 +91,12 @@ def place_market_buy():
             print(f"Amount to buy {amount_to_buy} is below min required {min_trade_size}. Order skipped.")
             return None
 
-        # Place market BUY order
+        # Place a market buy order.
+        # IMPORTANT: Market orders are "FILL OR KILL".
+        # This means Binance will attempt to execute the order IMMEDIATELY at the best available price.
+        # They usually fill completely for liquid trading pairs.
+        # HOWEVER, if only a partial fill occurs, Binance WILL NOT try to fill the remaining quantity later.
+        # Any unfilled portion is AUTOMATICALLY CANCELED. Check 'executedQty' to know how much was actually bought.
         order = client.order_market_buy(symbol=TRADE_SYMBOL, quantity=amount_to_buy)
 
         # Log the order details for this buy
@@ -99,8 +106,28 @@ def place_market_buy():
         balance = get_balance() 
         print(f'Balance after buying is: {balance} {BALANCE_SYMBOL}')
 
-        last_buy_price = get_price()
-        return last_buy_price
+        order_status = BuyOrderStatus(order['status'])
+        executed_qty = float(order.get('executedQty', 0))
+
+        # Check the status of the buy order and handle accordingly.
+        order_status = BuyOrderStatus(order['status'])
+        requested_qty = float(order.get('origQty', 0))   # Original quantity requested
+        executed_qty = float(order.get('executedQty', 0))  # Actual quantity bought
+
+        if order_status == BuyOrderStatus.FILLED:
+            print(f"Buy order fully executed. Bought {executed_qty} {TRADE_SYMBOL.split('USDT')[0]} successfully (requested {requested_qty}).")
+            last_buy_price = get_price()
+            return last_buy_price
+
+        elif order_status == BuyOrderStatus.PARTIALLY_FILLED:
+            print(f"Buy order partially executed. Bought {executed_qty} {TRADE_SYMBOL.split('USDT')[0]} of requested {requested_qty}.")
+            print("WARNING: Market orders are 'fill or kill'; the remaining unfilled quantity will not be filled automatically.")
+            last_buy_price = get_price()
+            return last_buy_price
+
+        else:
+            print(f"Buy order failed or was rejected. Status: {order_status}")
+            return None
 
     except BinanceAPIException as e:
         print(f"Binance API error placing buy order: {e}")
