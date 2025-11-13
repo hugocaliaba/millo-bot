@@ -6,22 +6,39 @@
 ```bash 
 python3 -m venv venv
 ```
+Igual para Windows desde PowerShell
 
-Activar el virtual envirionment
+## 3 Activar el virtual envirionment
+
+En Mac:
 ```bash
 source venv/bin/activate
 ```
-este comando puede ser distinto en windows
 
-Verás algo como:
-(venv) user@macbook project$
+En Windows:
+```powershell
+.\venv\Scripts\Activate.ps1
+```
 
-## 3- Instalar las dependencias:
+Si en Windows tira error de "cannot be loaded because running scripts is disabled on this system", primero debe ejecutarse:
+```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+## 4- Instalar las dependencias:
 ```bash
 pip install -r requirements.txt
 ```
+Igual para Windows desde PowerShell
 
-## 4- Iniciar el bot:
+## 5- Iniciar el bot:
+
+En Mac:
 ```bash
 python3 main.py
+```
+
+En Windows:
+```powershell
+.\venv\Scripts\python.exe main.py
 ```
