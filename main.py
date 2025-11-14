@@ -88,13 +88,12 @@ def get_amount_to_buy():
 
 # Place a market buy order
 def place_market_buy():
-    """Place a market buy order if trade size meets minimum requirements."""
+    
+    global last_buy_price
 
     quote_balance = get_balance(QUOTE_ASSET)
     base_balance = get_balance(BASE_ASSET)
     print(f'\nStarting buying process. Balance before buying: \n- {quote_balance} {QUOTE_ASSET} \n- {base_balance} {BASE_ASSET}')
-
-    global last_buy_price
 
     try:
         amount_to_buy = get_amount_to_buy()
@@ -140,13 +139,13 @@ def place_market_buy():
             print(f"Buy order fully executed. Bought {executed_qty} {TRADE_SYMBOL.split('USDT')[0]} successfully (requested {requested_qty}).")
             last_buy_price = get_buy_price(order)
             print(f"Last buy price updated to: {last_buy_price:.2f}")
-            return last_buy_price, executed_qty
+            return executed_qty
 
         elif order_status == BuyOrderStatus.PARTIALLY_FILLED:
             print(f"Buy order partially executed. Bought {executed_qty} {TRADE_SYMBOL.split('USDT')[0]} of requested {requested_qty}.")
             last_buy_price = get_buy_price(order)
             print(f"Last buy price updated to: {last_buy_price:.2f}")
-            return last_buy_price, executed_qty
+            return executed_qty
 
         else:
             print(f"Buy order failed or was rejected. Status: {order_status}")
@@ -184,15 +183,15 @@ def trade_loop():
             # This should happen ONLY when we start the bot. If it happens in another moment is probably a bug.
             if last_buy_price is None: 
                 print('There is no last buy price, so we will buy at the current price.')
-                last_buy_price, bought_amount = place_market_buy() 
+                quantity_bought = place_market_buy() 
                 
-                # If there is a last_buy_price and a bought_amount means that the buy order was successfully executed.
+                # If there is a quantity_bought means that the buy order was successfully executed.
                 # So now we can place a sell order to sell what we bought for a higher price.
-                if last_buy_price and bought_amount:
+                if quantity_bought:
                     print('last_buy_price', last_buy_price)
-                    print('bought_amount', bought_amount) 
+                    print('quantity_bought', quantity_bought) 
 
-                    place_limit_sell(last_buy_price, bought_amount)
+                    place_limit_sell(quantity_bought)
                 
                 continue
 
