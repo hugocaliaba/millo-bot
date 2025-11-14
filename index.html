@@ -1,0 +1,85 @@
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Binance</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f9; color: #333; padding: 20px; }
+        h1, h2 { color: #0b2d5d; }
+        #live-price { background-color: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        #btc-price { color: #007bff; font-weight: bold; font-size: 3em; }
+        .update-box { background-color: #e9f5ff; border-left: 5px solid #007bff; padding: 10px; margin-top: 10px; border-radius: 5px; white-space: pre-wrap; word-wrap: break-word; }
+    </style>
+</head>
+<body>
+
+    <h1>Dashboard en Tiempo Real</h1>
+
+    <div id="live-price">
+        <h2>Precio BTC/USDT</h2>
+        <p><strong id="btc-price">Conectando...</strong></p>
+    </div>
+
+    <h2>Actualizaciones de la Cuenta</h2>
+    <div id="updates">
+        <p>Esperando eventos de balance u órdenes...</p>
+    </div>
+
+    <script>
+        // La dirección de nuestro servidor de Python
+        const WEBSOCKET_URL = 'ws://localhost:8765';
+
+        console.log(`Intentando conectar a ${WEBSOCKET_URL}...`);
+
+        // 1. Crear el objeto WebSocket para conectarnos al backend
+        const socket = new WebSocket(WEBSOCKET_URL);
+
+        // 2. Definir qué hacer cuando la conexión se establece con éxito
+        socket.onopen = function(event) {
+            console.log("¡Conexión WebSocket establecida con el servidor de Python!");
+            document.getElementById('btc-price').textContent = "Esperando precio...";
+        };
+
+        // 3. ¡Esta es la función principal! Se ejecuta cada vez que recibimos un mensaje del backend
+        socket.onmessage = function(event) {
+            // event.data es el string JSON que envió Python. Lo convertimos a un objeto de JavaScript.
+            const message = JSON.parse(event.data);
+            
+            // Actualizamos los elementos del HTML según el tipo de mensaje
+            if (message.type === 'price_update') {
+                const priceElement = document.getElementById('btc-price');
+                priceElement.textContent = parseFloat(message.price).toFixed(8);
+            } 
+            else if (message.type === 'balance_update' || message.type === 'order_update') {
+                const updatesDiv = document.getElementById('updates');
+                
+                // Limpiamos el mensaje inicial de "Esperando eventos..." si es el primer mensaje.
+                if (updatesDiv.children.length === 1 && updatesDiv.firstChild.tagName === 'P') {
+                    updatesDiv.innerHTML = '';
+                }
+                
+                // Creamos un nuevo elemento para mostrar la actualización
+                const newUpdate = document.createElement('div');
+                newUpdate.className = 'update-box';
+                newUpdate.innerHTML = `<strong>${message.type === 'balance_update' ? 'Cambio de Balance' : 'Actualización de Orden'}</strong><br>${JSON.stringify(message.data, null, 2)}`;
+                
+                // Insertamos la nueva actualización al principio de la lista
+                updatesDiv.prepend(newUpdate);
+            }
+        };
+
+        // 4. Definir qué hacer si la conexión se cierra
+        socket.onclose = function(event) {
+            console.warn("Conexión WebSocket cerrada. ¿El script de Python se está ejecutando?");
+            document.getElementById('btc-price').textContent = "Desconectado";
+            document.getElementById('btc-price').style.color = "red";
+        };
+
+        // 5. Manejo de errores
+        socket.onerror = function(error) {
+            console.error("Error en WebSocket: ", error);
+        };
+
+    </script>
+</body>
+</html>

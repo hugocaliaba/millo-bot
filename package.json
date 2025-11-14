@@ -1,0 +1,25 @@
+{
+  "name": "millo-bot",
+  "version": "1.0.0",
+  "description": "```bash \r python3 -m venv venv\r ```\r Igual para Windows desde PowerShell",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hugocaliaba/millo-bot.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/hugocaliaba/millo-bot/issues"
+  },
+  "homepage": "https://github.com/hugocaliaba/millo-bot#readme",
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
