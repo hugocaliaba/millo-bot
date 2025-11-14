@@ -10,7 +10,7 @@ async def listen_to_price():
 
     client = await AsyncClient.create(api_key, api_secret, testnet=True)
     bsm = BinanceSocketManager(client)
-    socket = bsm.kline_socket('BTCUSDT', interval='1m')
+    socket = bsm.trade_socket('BTCUSDT') 
 
     print("Conectando al WebSocket de Binance...")
     print("Presiona Ctrl+C para detener.")
@@ -18,9 +18,10 @@ async def listen_to_price():
     async with socket as stream:
         while True:
             msg = await stream.recv()
-            kline = msg['k']
-            close_price = kline['c']
-            print(f"--> Precio BTC/USDT: {close_price}", end='\r')
+        
+            live_price = msg['p']
+            
+            print(f"--> Precio VIVO BTC/USDT: {live_price}", end='\r')
 
     await client.close_connection()
 
