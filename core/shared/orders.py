@@ -1,4 +1,5 @@
 import time
+import asyncio
 from bot_config import TRADE_SYMBOL
 
 async def cancel_order(client, order_id, retries=3, delay=1):
@@ -14,7 +15,8 @@ async def cancel_order(client, order_id, retries=3, delay=1):
 
             if attempt < retries:
                 print(f"Retrying in {delay}s...")
-                time.sleep(delay)
+                ##time.sleep(delay)
+                await asyncio.sleep(delay)
             else:
                 print("Error in cancel_order(). Max retries reached. Cancel failed.")
                 return None

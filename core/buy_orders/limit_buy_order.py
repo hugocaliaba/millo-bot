@@ -31,7 +31,7 @@ async def place_limit_buy(client, price: float):
         # Get best BID to place maker order
         orderbook = await client.get_order_book(symbol=TRADE_SYMBOL)
         best_bid = float(orderbook["bids"][0][0])
-        raw_limit_price = best_bid * 0.9999999999999999999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
+        raw_limit_price = best_bid * 1 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
 
         # Fetch binance filters
         filters = await get_filters(client, TRADE_SYMBOL)
