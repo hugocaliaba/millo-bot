@@ -27,6 +27,7 @@ async def listen_to_trades():
                 current_price = float(msg['p'])
 
                 print(
+                    f"====================================\n"
                     f'NEW CURRENT PRICE: {current_price}\n'
                     f"===================================="
                 )
