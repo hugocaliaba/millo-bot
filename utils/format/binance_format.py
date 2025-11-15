@@ -1,0 +1,47 @@
+from decimal import Decimal
+from binance.exceptions import BinanceAPIException
+
+
+def get_filters(client, symbol):
+    try:
+        info = client.get_symbol_info(symbol)
+
+        price_filter    = next(f for f in info["filters"] if f["filterType"] == "PRICE_FILTER")
+        lot_size_filter = next(f for f in info["filters"] if f["filterType"] == "LOT_SIZE")
+
+        return {
+            "tickSize":     Decimal(price_filter["tickSize"]),
+            "stepSize":     Decimal(lot_size_filter["stepSize"]),
+            "minQty":       Decimal(lot_size_filter["minQty"]),
+        }
+    
+    except BinanceAPIException as e:
+        print(f"Error in get_filters(). Binance API error: {e}")
+    
+    except Exception as e:
+        print(f"Error in get_filters(). Unexpected error: {e}")
+
+def round_step(value, step):
+    """
+    Rounds value DOWN to nearest valid Binance step.
+    Handles LOT_SIZE (quantity) and PRICE_FILTER (price).
+    """
+    value = Decimal(str(value))
+    step = Decimal(str(step))
+    return (value // step) * step
+
+
+def format_quantity(qty, step_size):
+    """
+    Converts quantity to a valid Binance quantity string.
+    No scientific notation, respects stepSize.
+    """
+    return str(round_step(qty, step_size))
+
+
+def format_price(price, tick_size):
+    """
+    Converts price to a valid Binance price string.
+    No scientific notation, respects tickSize.
+    """
+    return str(round_step(price, tick_size))
