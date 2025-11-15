@@ -1,16 +1,16 @@
 from bot_config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from core.shared.orders import cancel_order
-from core.shared.price import get_price
+## core.shared.price import get_price
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from utils.logs.buy_orders import log_limit_buy_order_status
 from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
-import time
 from decimal import Decimal
+import asyncio
 
 
-async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
+async def place_limit_buy(client, price: float):
     global last_buy_price
 
     try:
@@ -23,7 +23,7 @@ async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
               f'\n- {base_balance} {BASE_ASSET}')
 
         # Determine buy quantity
-        quantity_to_buy = await get_quantity_to_buy(client, price, trade_size) 
+        quantity_to_buy = await get_quantity_to_buy(client, price) 
         if quantity_to_buy is None or quantity_to_buy <= 0:
             print("Invalid trade size. Skipping buy order.")
             return None
@@ -39,8 +39,8 @@ async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
         step_size = filters["stepSize"]
 
         # Format quantity & price
-        quantity = format_quantity(quantity_to_buy, step_size)
-        limit_price = format_price(raw_limit_price, tick_size)
+        quantity = await format_quantity(quantity_to_buy, step_size)
+        limit_price = await format_price(raw_limit_price, tick_size)
 
         print(
             f"\n===== PLACING BUY ORDER: =====\n"
@@ -103,7 +103,8 @@ async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
                 print(f"\nBUY ORDER {order_data['orderId']} {order_status}. \nOrder full information: {order_data}")
                 return None
 
-            time.sleep(poll_interval)
+            ##time.sleep(poll_interval)
+            await asyncio.sleep(poll_interval)
             waited += poll_interval
         
         # Handle when order is not fully filled within timeout
@@ -145,7 +146,7 @@ async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
         return None
 
 
-async def get_quantity_to_buy(client, price: float, trade_size: float):
+async def get_quantity_to_buy(client, price: float):
     try:
         # Get balance in quote asset (e.g., USDT)
         balance = await get_balance(client, QUOTE_ASSET)
@@ -154,23 +155,25 @@ async def get_quantity_to_buy(client, price: float, trade_size: float):
 
         # Calculate theoretical amount based on balance allocation
         ## price = await get_price(client)
-        raw_amount = (balance * trade_size) / price
+        raw_amount = (balance * TRADE_SIZE) / price
 
         # Load Binance Lot Size filters
         filters = await get_filters(client, TRADE_SYMBOL)
+        if not filters:
+          return None
         """ step_size = filters["stepSize"]
         min_qty = filters["minQty"] """
 
         # CORRECTO
         # Usamos una "list comprehension" para encontrar el diccionario correcto
-        lot_size_filter = [f for f in filters if f['filterType'] == 'LOT_SIZE'][0]
+        ##lot_size_filter = [f for f in filters if f['filterType'] == 'LOT_SIZE'][0]
 
         # Ahora, extraemos los valores de ESE diccionario específico
-        step_size = lot_size_filter["stepSize"]
-        min_qty = lot_size_filter["minQty"]
+        step_size = filters["stepSize"]
+        min_qty = filters["minQty"]
 
         # Format quantity to Binance-valid decimal string
-        amount = format_quantity(raw_amount, step_size)
+        amount = await format_quantity(raw_amount, step_size)
 
         # Convert to Decimal for numeric comparison
         amount_dec = Decimal(amount)

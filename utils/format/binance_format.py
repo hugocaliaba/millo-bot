@@ -36,7 +36,8 @@ async def format_quantity(qty, step_size):
     Converts quantity to a valid Binance quantity string.
     No scientific notation, respects stepSize.
     """
-    return str(round_step(qty, step_size))
+    rounded_value = await round_step(qty, step_size)
+    return str(rounded_value)
 
 
 async def format_price(price, tick_size):
@@ -44,4 +45,5 @@ async def format_price(price, tick_size):
     Converts price to a valid Binance price string.
     No scientific notation, respects tickSize.
     """
-    return str(round_step(price, tick_size))
+    rounded_value = await round_step(price, tick_size)
+    return str(rounded_value)
