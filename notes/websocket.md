@@ -7,5 +7,3 @@ bash
 pip install --upgrade python-binance
 
 pip install python-dotenv
-
-# Prerequisite: Update Your Library
