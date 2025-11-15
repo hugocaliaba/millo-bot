@@ -1,3 +1,20 @@
+import os
+from dotenv import load_dotenv
+from binance import AsyncClient
+
+## ACOUNTS AND KEYS
+async def get_async_client():
+ """ Loads API keys from .env and creates an async Binance client. """
+ load_dotenv()
+ api_key = os.getenv("Testnet_API_Key")
+ api_secret = os.getenv("Testnet_Secret_Key")
+
+ if not api_key or not api_secret:
+     raise ValueError("API key and secret key must be set in the .env file.")
+
+ client = await AsyncClient.create(api_key, api_secret, testnet=True)
+ return client
+
 # BOT PARAMETERS
 
 BASE_ASSET = "BTC"  # The asset being traded. This is the coin you buy and sell to generate profit.
