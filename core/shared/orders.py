@@ -1,0 +1,20 @@
+import time
+from bot_config import TRADE_SYMBOL
+
+def cancel_order(client, order_id, retries=3, delay=1):
+    for attempt in range(1, retries + 1):
+        try:
+            print(f"Cancel attempt {attempt}/{retries}...")
+            response = client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
+            print(f"Order {order_id} canceled successfully.")
+            return response
+
+        except Exception as e:
+            print(f"Error in cancel_order(). Unexpected error: {e}")
+
+            if attempt < retries:
+                print(f"Retrying in {delay}s...")
+                time.sleep(delay)
+            else:
+                print("Error in cancel_order(). Max retries reached. Cancel failed.")
+                return None
