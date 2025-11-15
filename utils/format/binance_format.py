@@ -2,9 +2,9 @@ from decimal import Decimal
 from binance.exceptions import BinanceAPIException
 
 
-def get_filters(client, symbol):
+async def get_filters(client, symbol):
     try:
-        info = client.get_symbol_info(symbol)
+        info = await client.get_symbol_info(symbol)
 
         price_filter    = next(f for f in info["filters"] if f["filterType"] == "PRICE_FILTER")
         lot_size_filter = next(f for f in info["filters"] if f["filterType"] == "LOT_SIZE")
@@ -21,7 +21,7 @@ def get_filters(client, symbol):
     except Exception as e:
         print(f"Error in get_filters(). Unexpected error: {e}")
 
-def round_step(value, step):
+async def round_step(value, step):
     """
     Rounds value DOWN to nearest valid Binance step.
     Handles LOT_SIZE (quantity) and PRICE_FILTER (price).
@@ -31,7 +31,7 @@ def round_step(value, step):
     return (value // step) * step
 
 
-def format_quantity(qty, step_size):
+async def format_quantity(qty, step_size):
     """
     Converts quantity to a valid Binance quantity string.
     No scientific notation, respects stepSize.
@@ -39,7 +39,7 @@ def format_quantity(qty, step_size):
     return str(round_step(qty, step_size))
 
 
-def format_price(price, tick_size):
+async def format_price(price, tick_size):
     """
     Converts price to a valid Binance price string.
     No scientific notation, respects tickSize.

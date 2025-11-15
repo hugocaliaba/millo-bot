@@ -1,11 +1,11 @@
 import time
 from bot_config import TRADE_SYMBOL
 
-def cancel_order(client, order_id, retries=3, delay=1):
+async def cancel_order(client, order_id, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
             print(f"Cancel attempt {attempt}/{retries}...")
-            response = client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
+            response = await client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
             print(f"Order {order_id} canceled successfully.")
             return response
 

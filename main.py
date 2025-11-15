@@ -7,6 +7,7 @@ from core.sell_orders.limit_sell_order import place_limit_sell
 import asyncio
 from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
+from bot_config import TRADE_SYMBOL, TRADE_SIZE
 
 # Global variables
 last_buy_price = None
@@ -23,13 +24,13 @@ async def listen_to_trades():
         while True:
             try:
                 msg = await stream.recv()
-                current_price = msg['p']
+                current_price = float(msg['p'])
 
                 print('CURRENT PRICE:', current_price)
 
                 if last_buy_price is None:
                     print('There is no last buy price, so we will buy at the current price.')
-                    quantity_bought = place_limit_buy(client)
+                    quantity_bought = await place_limit_buy(client, TRADE_SYMBOL, TRADE_SIZE, current_price)
                     print(f'Quantity bought: {quantity_bought} {BASE_ASSET}')
                     
                     # If there is a quantity_bought means that the buy order was successfully executed.

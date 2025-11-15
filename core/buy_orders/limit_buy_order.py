@@ -10,12 +10,12 @@ import time
 from decimal import Decimal
 
 
-def place_limit_buy(client):
+async def place_limit_buy(client, symbol: str, trade_size: float, price: float):
     global last_buy_price
 
     try:
-        quote_balance = get_balance(client, QUOTE_ASSET)
-        base_balance = get_balance(client, BASE_ASSET)
+        quote_balance = await get_balance(client, QUOTE_ASSET)
+        base_balance = await get_balance(client, BASE_ASSET)
 
         print(f'\nStarting buying process.'
               f'\nBalance before buying:'
@@ -23,18 +23,18 @@ def place_limit_buy(client):
               f'\n- {base_balance} {BASE_ASSET}')
 
         # Determine buy quantity
-        quantity_to_buy = get_quantity_to_buy(client)
+        quantity_to_buy = await get_quantity_to_buy(client, price, trade_size) 
         if quantity_to_buy is None or quantity_to_buy <= 0:
             print("Invalid trade size. Skipping buy order.")
             return None
 
         # Get best BID to place maker order
-        orderbook = client.get_order_book(symbol=TRADE_SYMBOL)
+        orderbook = await client.get_order_book(symbol=TRADE_SYMBOL)
         best_bid = float(orderbook["bids"][0][0])
         raw_limit_price = best_bid * 0.9999999999999999999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
 
         # Fetch binance filters
-        filters = get_filters(client, TRADE_SYMBOL)
+        filters = await get_filters(client, TRADE_SYMBOL)
         tick_size = filters["tickSize"]
         step_size = filters["stepSize"]
 
@@ -51,7 +51,7 @@ def place_limit_buy(client):
         )
 
         # PLACE LIMIT MAKER ORDER
-        order = client.create_order(
+        order = await client.create_order(
             symbol=TRADE_SYMBOL,
             side="BUY",
             type="LIMIT_MAKER", # <-- Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
@@ -80,7 +80,7 @@ def place_limit_buy(client):
 
         while waited < max_wait_seconds:
 
-            order_data = client.get_order(symbol=TRADE_SYMBOL, orderId=order_id)
+            order_data = await client.get_order(symbol=TRADE_SYMBOL, orderId=order_id)
 
             print(f"\n===== STATUS OF BUY ORDER {order_id}: =====")
             log_limit_buy_order_status(order_data)
@@ -109,7 +109,7 @@ def place_limit_buy(client):
         # Handle when order is not fully filled within timeout
         if order_status != BuyOrderStatus.FILLED.value:
             print("\nOrder not filled within timeout. Canceling order...")
-            cancel_response = cancel_order(client, order_id)
+            cancel_response = await cancel_order(client, order_id)
 
             # Get final executed quantity from cancel response (more reliable)
             final_executed = float(cancel_response.get("executedQty", executed_qty))
@@ -125,8 +125,8 @@ def place_limit_buy(client):
             return None
         
         # Update balance & last buy price
-        quote_balance = get_balance(client, QUOTE_ASSET)
-        base_balance = get_balance(client, BASE_ASSET)
+        quote_balance = await get_balance(client, QUOTE_ASSET)
+        base_balance = await get_balance(client, BASE_ASSET)
         print(f'\nBalance after buying: '
               f'\n- {quote_balance} {QUOTE_ASSET} '
               f'\n- {base_balance} {BASE_ASSET}\n')
@@ -145,21 +145,29 @@ def place_limit_buy(client):
         return None
 
 
-def get_quantity_to_buy(client):
+async def get_quantity_to_buy(client, price: float, trade_size: float):
     try:
         # Get balance in quote asset (e.g., USDT)
-        balance = get_balance(client, QUOTE_ASSET)
+        balance = await get_balance(client, QUOTE_ASSET)
         if balance is None:
             return None
 
         # Calculate theoretical amount based on balance allocation
-        price = get_price(client)
-        raw_amount = (balance * TRADE_SIZE) / price
+        ## price = await get_price(client)
+        raw_amount = (balance * trade_size) / price
 
         # Load Binance Lot Size filters
-        filters = get_filters(client, TRADE_SYMBOL)
-        step_size = filters["stepSize"]
-        min_qty = filters["minQty"]
+        filters = await get_filters(client, TRADE_SYMBOL)
+        """ step_size = filters["stepSize"]
+        min_qty = filters["minQty"] """
+
+        # CORRECTO
+        # Usamos una "list comprehension" para encontrar el diccionario correcto
+        lot_size_filter = [f for f in filters if f['filterType'] == 'LOT_SIZE'][0]
+
+        # Ahora, extraemos los valores de ESE diccionario específico
+        step_size = lot_size_filter["stepSize"]
+        min_qty = lot_size_filter["minQty"]
 
         # Format quantity to Binance-valid decimal string
         amount = format_quantity(raw_amount, step_size)
