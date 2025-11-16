@@ -29,7 +29,8 @@ def trade_loop():
             current_price = get_price(client)
             print('Current price:', current_price)
 
-            # This should happen ONLY when we start the bot. If it happens in another moment is probably a bug.
+            # This should happen ONLY when we start the bot. 
+            # If it happens in another moment is probably a bug.
             if last_buy_price is None: 
                 print('There is no last buy price, so we will buy at the current price.')
                 quantity_bought, buy_price = place_limit_buy(client)
@@ -42,7 +43,7 @@ def trade_loop():
                     last_buy_price = buy_price
                     print(f"Last buy price updated to: {last_buy_price}")
 
-                    place_limit_sell(client, quantity_bought)
+                    place_limit_sell(client, quantity_bought, last_buy_price)
                 
                 continue # Skip the rest of the current iteration and jump to the next iteration.
 

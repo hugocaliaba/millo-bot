@@ -94,14 +94,14 @@ def place_limit_buy(client):
             if order_status == BuyOrderStatus.FILLED.value:
                 print(
                     f"\nBUY ORDER {order_data['orderId']} FILLED."
-                    f"\nBought {executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+                    f"\nBought {executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
                 )
                 break
 
             if order_status  == BuyOrderStatus.PARTIALLY_FILLED.value:
                 print(
                     f"\nBUY ORDER {order_data['orderId']} PARTIALLY FILLED." 
-                    f"\nBought {executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+                    f"\nBought {executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
                 )
 
             # LIMIT_MAKER orders are either:
@@ -127,7 +127,7 @@ def place_limit_buy(client):
 
             print(
                 f"\nFinal quantity bought (after cancel):" 
-                f"\n{final_executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+                f"\n{final_executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
             )
 
             # If partially filled, return partial qty instead of None
@@ -138,7 +138,7 @@ def place_limit_buy(client):
             # Completely unfilled
             return None, None
         
-        # Update balance & last buy price
+        # Get balance again to see the changes after executing the buy order
         quote_balance = get_balance(client, QUOTE_ASSET)
         base_balance = get_balance(client, BASE_ASSET)
         print(f'\nBalance after buying:'
