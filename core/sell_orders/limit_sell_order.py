@@ -42,6 +42,9 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
                 f"===================================="
             )
 
+            # TODO: CHECK IF WE ARE GOING TO HIT MAX ORDERS LIMIT BEFORE PUTTING A NEW ONE.
+            # IF SO, CANCEL THE SELL ORDER WITH THE FAREST PRICE FROM THE CURRENT PRICE, AND THEN PLACE THE NEW ONE.
+
             order = client.create_order(
                 symbol=TRADE_SYMBOL,
                 side="SELL",
