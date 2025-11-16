@@ -43,12 +43,12 @@ async def listen_to_trades():
                         place_limit_sell(client, quantity_bought)
                     continue # Skip the rest of the current iteration and jump to the next iteration.
 
-                price_change = abs(current_price - last_buy_price) / last_buy_price
+                """ price_change = abs(current_price - last_buy_price) / last_buy_price
 
                 if price_change >= PRICE_CHANGE_THRESHOLD:
                     quantity_bought = place_limit_buy(client)
                     if last_buy_price:
-                        place_limit_sell(client, quantity_bought)
+                        place_limit_sell(client, quantity_bought) """
 
                 ##  time.sleep(5)  # Avoid hitting rate limits
             except Exception as e:
