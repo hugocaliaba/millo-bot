@@ -33,17 +33,17 @@ def trade_loop():
             # If it happens in another moment is probably a bug.
             if last_buy_price is None: 
                 print('There is no last buy price, so we will buy at the current price.')
-                quantity_bought, buy_price = place_limit_buy(client)
+                quantity_bought, buy_price, buy_order_id = place_limit_buy(client)
                 
-                # If there is a quantity_bought and a buy_price, it means that the buy order
-                # was successfully executed. So now we will:
+                # If there is a quantity_bought, a buy_price, and a buy_order_id, 
+                # it means that the buy order was successfully executed. So now we will:
                 #   1. Update last_buy_price with the new buy_price
                 #   2. Place a sell order to sell what we bought at a higher price.
-                if quantity_bought and buy_price:
+                if quantity_bought and buy_price and buy_order_id:
                     last_buy_price = buy_price
                     print(f"Last buy price updated to: {last_buy_price}")
 
-                    place_limit_sell(client, quantity_bought, last_buy_price)
+                    place_limit_sell(client, quantity_bought, last_buy_price, buy_order_id)
                 
                 continue # Skip the rest of the current iteration and jump to the next iteration.
 

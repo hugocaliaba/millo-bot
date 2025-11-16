@@ -25,7 +25,7 @@ def place_limit_buy(client):
         quantity_to_buy = get_quantity_to_buy(client)
         if quantity_to_buy is None or quantity_to_buy <= 0:
             print("Invalid trade size. Skipping buy order.")
-            return None
+            return None, None, None
 
         # Get best BID to place maker order
         orderbook = client.get_order_book(symbol=TRADE_SYMBOL)
@@ -112,7 +112,7 @@ def place_limit_buy(client):
                     f"\nBUY ORDER {order_data['orderId']} {order_status}." 
                     f"\nOrder full information: {order_data}"
                 )
-                return None, None
+                return None, None, None
 
             time.sleep(poll_interval)
             waited += poll_interval
@@ -133,10 +133,10 @@ def place_limit_buy(client):
             # If partially filled, return partial qty instead of None
             if final_executed_qty > 0:
                 print("Returning partially filled amount.")
-                return final_executed_qty, order_limit_price
+                return final_executed_qty, order_limit_price, order_id
 
             # Completely unfilled
-            return None, None
+            return None, None, None
         
         # Get balance again to see the changes after executing the buy order
         quote_balance = get_balance(client, QUOTE_ASSET)
@@ -145,15 +145,15 @@ def place_limit_buy(client):
               f'\n- {quote_balance} {QUOTE_ASSET}'
               f'\n- {base_balance} {BASE_ASSET}\n')
 
-        return executed_qty, order_limit_price
+        return executed_qty, order_limit_price, order_id
 
     except BinanceAPIException as e:
         print(f"Error in place_limit_buy(). Binance API error: {e}")
-        return None, None
+        return None, None, None
 
     except Exception as e:
         print(f"Error in place_limit_buy(). Unexpected error: {e}")
-        return None, None
+        return None, None, None
 
 
 def get_quantity_to_buy(client):
