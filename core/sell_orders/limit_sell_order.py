@@ -1,14 +1,32 @@
 from bot_config import SELL_MARGIN, TRADE_SYMBOL, TRADE_SIZE
 from binance.exceptions import BinanceAPIException
+from utils.format.binance_format import get_filters, format_price, format_quantity
 
 
 # Place a limit sell order
-async def place_limit_sell(client, buy_price):
-    sell_price = round(buy_price * (1 + SELL_MARGIN), 2)
+async def place_limit_sell(client, sell_price: float, quantity: float):
+    #sell_price = round(buy_price * (1 + SELL_MARGIN), 2)
     try:
-        order = await client.order_limit_sell(
-            symbol=TRADE_SYMBOL, quantity=TRADE_SIZE, price=str(sell_price), timeInForce="GTC"
+        # --- ¡AQUÍ EMPIEZAN LOS CAMBIOS! ---
+        # CAMBIO 1: Obtener los filtros para saber el 'step_size'
+        filters = await get_filters(client, TRADE_SYMBOL)
+        step_size = filters["stepSize"]
+        tick_size = filters["tickSize"] 
+        
+        # CAMBIO 2: Formatear la cantidad para evitar la notación científica
+        formatted_quantity = await format_quantity(quantity, step_size)
+        formatted_price = await format_price(sell_price, tick_size)
+        
+        # CAMBIO 3: Usar la cantidad formateada en la llamada a la API
+        order = await client.create_order( # Usamos create_order para consistencia
+            symbol=TRADE_SYMBOL, 
+            side="SELL",
+            type="LIMIT",
+            timeInForce="GTC",
+            quantity=formatted_quantity, # <-- Usamos la cantidad recién formateada
+            price=formatted_price
         )
-        print(f"Placed sell order for {TRADE_SIZE} BTC at: {sell_price}")
+
+        print(f"\r>>> Placed sell order for {formatted_quantity} BTC at: {formatted_price}")
     except BinanceAPIException as e:
         print(f"Error placing sell order: {e}")

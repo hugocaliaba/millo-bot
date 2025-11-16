@@ -3,18 +3,28 @@ from bot_config import BASE_ASSET, QUOTE_ASSET
 
 def log_limit_buy_order_status(order):
     try: 
-        """Logs important details of a Binance Limit Buy order."""
+        """Logs important details of a Binance Limit Buy order safely."""
+        # Usamos .get() para cada clave. Si no existe, no se romperá.
+        side = order.get('S', 'N/A')
+        order_type = order.get('o', 'N/A')
+        status = order.get('X', 'N/A')
+
+        orig_qty = order.get('q', '0.00')
+        executed_qty = order.get('z', '0.00')
+        cummulative_quote_qty = order.get('Z', '0.00')
+        limit_price = order.get('L', order.get('p', 'N/A'))
         
-        print(f"Symbol: {order['symbol']}")
-        print(f"Side: {order['side']} | Type: {order['type']} | Status: {order['status']}")
+        # Ahora imprimimos las variables que hemos obtenido de forma segura.
+        print(f"Side: {side} | Type: {order_type} | Status: {status}")
+        print(f"Original Quantity {BASE_ASSET}: {orig_qty}")
+        print(f"Executed Quantity {BASE_ASSET}: {executed_qty}")
+        print(f"Total Cost {QUOTE_ASSET}: {cummulative_quote_qty}")
+        print(f"Limit Price {QUOTE_ASSET}: {limit_price}")
 
-        # Quantities and costs
-        print(f"Original Quantity {BASE_ASSET}: {order['origQty']}")
-        print(f"Executed Quantity {BASE_ASSET}: {order['executedQty']}")
-        print(f"Total Cost {QUOTE_ASSET}: {order['cummulativeQuoteQty']}")
-        print(f"Limit Price {QUOTE_ASSET}: {order.get('price', 'N/A')}")
+        print("========================================================================")
 
-        print("====================================")
-
+    except KeyError as e:
+        print(f"Error in log_limit_buy_order_status(). La clave {e} no se encontró en el mensaje.")
+        print("Mensaje de orden recibido:", order)
     except Exception as e:
         print(f"Error in log_buy_order_details(). Unexpected error: {e}")
