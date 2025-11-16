@@ -1,5 +1,5 @@
 from binance.client import Client
-from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD
+from bot_config import PRICE_CHANGE_THRESHOLD
 from core.buy_orders.limit_buy_order import place_limit_buy
 from core.sell_orders.limit_sell_order import place_limit_sell
 from core.shared.price import get_price
@@ -32,12 +32,16 @@ def trade_loop():
             # This should happen ONLY when we start the bot. If it happens in another moment is probably a bug.
             if last_buy_price is None: 
                 print('There is no last buy price, so we will buy at the current price.')
-                quantity_bought = place_limit_buy(client)
-                print(f'Quantity bought: {quantity_bought} {BASE_ASSET}')
+                quantity_bought, buy_price = place_limit_buy(client)
                 
-                # If there is a quantity_bought means that the buy order was successfully executed.
-                # So now we can place a sell order to sell what we bought for a higher price.
-                if quantity_bought:
+                # If there is a quantity_bought and a buy_price, it means that the buy order
+                # was successfully executed. So now we will:
+                #   1. Update last_buy_price with the new buy_price
+                #   2. Place a sell order to sell what we bought at a higher price.
+                if quantity_bought and buy_price:
+                    last_buy_price = buy_price
+                    print(f"Last buy price updated to: {last_buy_price}")
+
                     place_limit_sell(client, quantity_bought)
                 
                 continue # Skip the rest of the current iteration and jump to the next iteration.

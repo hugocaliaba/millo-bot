@@ -11,7 +11,6 @@ from decimal import Decimal
 
 
 def place_limit_buy(client):
-    global last_buy_price
 
     try:
         quote_balance = get_balance(client, QUOTE_ASSET)
@@ -31,7 +30,8 @@ def place_limit_buy(client):
         # Get best BID to place maker order
         orderbook = client.get_order_book(symbol=TRADE_SYMBOL)
         best_bid = float(orderbook["bids"][0][0])
-        raw_limit_price = best_bid * 0.9999999999999999999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
+        raw_limit_price = best_bid
+        # raw_limit_price = best_bid * 0.9999999999999999999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
 
         # Fetch binance filters
         filters = get_filters(client, TRADE_SYMBOL)
@@ -76,6 +76,7 @@ def place_limit_buy(client):
 
         executed_qty = 0.0
         requested_qty = 0.0
+        order_limit_price = None
         order_status = None
 
         while waited < max_wait_seconds:
@@ -85,23 +86,33 @@ def place_limit_buy(client):
             print(f"\n===== STATUS OF BUY ORDER {order_id}: =====")
             log_limit_buy_order_status(order_data)
             
-            executed_qty = float(order_data.get('executedQty', 0)) # Actual quantity bought
-            requested_qty = float(order_data.get('origQty', 0)) # Original quantity requested
-            order_status = order_data["status"]
+            executed_qty = float(order_data.get('executedQty')) # Actual quantity bought
+            requested_qty = float(order_data.get('origQty')) # Original quantity requested
+            order_limit_price = float(order_data.get('price')) # Price we bought at
+            order_status = order_data.get('status')
 
             if order_status == BuyOrderStatus.FILLED.value:
-                print(f"\nBUY ORDER {order_data['orderId']} FILLED. \nBought: {executed_qty} {QUOTE_ASSET} (requested: {requested_qty})")
+                print(
+                    f"\nBUY ORDER {order_data['orderId']} FILLED."
+                    f"\nBought {executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+                )
                 break
 
             if order_status  == BuyOrderStatus.PARTIALLY_FILLED.value:
-                print(f"\nBUY ORDER {order_data['orderId']} PARTIALLY FILLED. \nBought: {executed_qty} {QUOTE_ASSET} (requested: {requested_qty})")
+                print(
+                    f"\nBUY ORDER {order_data['orderId']} PARTIALLY FILLED." 
+                    f"\nBought {executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+                )
 
             # LIMIT_MAKER orders are either:
             # - accepted and sit until filled
             # - immediately rejected if would take liquidity (if it is rejected could be because of this).
             if order_status == BuyOrderStatus.REJECTED.value or order_status == BuyOrderStatus.EXPIRED.value or order_status == BuyOrderStatus.CANCELED.value:
-                print(f"\nBUY ORDER {order_data['orderId']} {order_status}. \nOrder full information: {order_data}")
-                return None
+                print(
+                    f"\nBUY ORDER {order_data['orderId']} {order_status}." 
+                    f"\nOrder full information: {order_data}"
+                )
+                return None, None
 
             time.sleep(poll_interval)
             waited += poll_interval
@@ -112,37 +123,37 @@ def place_limit_buy(client):
             cancel_response = cancel_order(client, order_id)
 
             # Get final executed quantity from cancel response (more reliable)
-            final_executed = float(cancel_response.get("executedQty", executed_qty))
+            final_executed_qty = float(cancel_response.get("executedQty", executed_qty))
 
-            print(f"\nFinal quantity bought (after cancel): {final_executed} {QUOTE_ASSET} (requested: {requested_qty})")
+            print(
+                f"\nFinal quantity bought (after cancel):" 
+                f"\n{final_executed_qty} {QUOTE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+            )
 
             # If partially filled, return partial qty instead of None
-            if final_executed > 0:
+            if final_executed_qty > 0:
                 print("Returning partially filled amount.")
-                return final_executed
+                return final_executed_qty, order_limit_price
 
             # Completely unfilled
-            return None
+            return None, None
         
         # Update balance & last buy price
         quote_balance = get_balance(client, QUOTE_ASSET)
         base_balance = get_balance(client, BASE_ASSET)
-        print(f'\nBalance after buying: '
-              f'\n- {quote_balance} {QUOTE_ASSET} '
+        print(f'\nBalance after buying:'
+              f'\n- {quote_balance} {QUOTE_ASSET}'
               f'\n- {base_balance} {BASE_ASSET}\n')
 
-        last_buy_price = limit_price
-        print(f"Last buy price updated to: {last_buy_price}")
-
-        return executed_qty
+        return executed_qty, order_limit_price
 
     except BinanceAPIException as e:
         print(f"Error in place_limit_buy(). Binance API error: {e}")
-        return None
+        return None, None
 
     except Exception as e:
         print(f"Error in place_limit_buy(). Unexpected error: {e}")
-        return None
+        return None, None
 
 
 def get_quantity_to_buy(client):
