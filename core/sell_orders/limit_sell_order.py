@@ -28,5 +28,6 @@ async def place_limit_sell(client, sell_price: float, quantity: float):
         )
 
         print(f"\r>>> Placed sell order for {formatted_quantity} BTC at: {formatted_price}")
+        return order 
     except BinanceAPIException as e:
         print(f"Error placing sell order: {e}")
