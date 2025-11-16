@@ -131,7 +131,11 @@ async def listen_to_user_updates(client: AsyncClient):
 
                 # Lógica para cuando se LLENA una orden de VENTA
                 elif order_status == 'FILLED' and side == 'SELL':
-                    sell_revenue = float(msg.get('Z', '0.00'))
+                    ##sell_revenue = float(msg.get('Z', '0.00'))
+                    filled_quantity = float(msg.get('z', '0.00'))
+                    fill_price = float(msg.get('L', '0.00'))
+                    sell_revenue = filled_quantity * fill_price
+                    print(f"\n>>> VENTA COMPLETA. Ingreso: {sell_revenue:.4f}. USDT Desbloqueando para nueva compra. <<<")
                     #print("\n>>> ¡VENTA COMPLETA! Desbloqueando al bot para buscar nueva compra. <<<")
                     await log_trade_summary(client, sell_revenue, last_trade_cost)
                     is_position_active = False
