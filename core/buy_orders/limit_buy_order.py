@@ -60,7 +60,6 @@ def place_limit_buy(client):
         )
 
         order_id = order["orderId"]
-
         print(
             f"\n===== BUY ORDER PLACED: =====\n"
             f"- Order ID: {order_id}\n"
