@@ -118,7 +118,7 @@ def place_limit_buy(client):
         
         # Handle when order is not fully filled within timeout
         if order_status != BuyOrderStatus.FILLED.value:
-            print("\nOrder not filled within timeout. Canceling order...")
+            print(f"\nOrder not filled within timeout. We will cancel order {order_id}")
             cancel_response = cancel_order(client, order_id)
 
             # Get final executed quantity from cancel response (more reliable)

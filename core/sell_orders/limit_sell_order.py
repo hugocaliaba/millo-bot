@@ -3,6 +3,8 @@ from binance.exceptions import BinanceAPIException
 from bot_config import SELL_MARGIN, TRADE_SYMBOL, BASE_ASSET, QUOTE_ASSET
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from core.shared.balance import get_balance
+from core.shared.orders import get_max_open_orders, cancel_order
+from core.shared.price import get_price
 
 # Place a limit sell order with retry mechanism
 def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
@@ -42,8 +44,10 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
                 f"===================================="
             )
 
-            # TODO: CHECK IF WE ARE GOING TO HIT MAX ORDERS LIMIT BEFORE PUTTING A NEW ONE.
-            # IF SO, CANCEL THE SELL ORDER WITH THE FAREST PRICE FROM THE CURRENT PRICE, AND THEN PLACE THE NEW ONE.
+            # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
+            # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price
+            # to free up a slot for the new order.
+            ensure_order_slot_available(client)
 
             order = client.create_order(
                 symbol=TRADE_SYMBOL,
@@ -87,3 +91,53 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
                 f"\n[place_limit_sell] Maximum retry attempts reached."
                 f"\n Placing sell order for buy order {buy_order_id} failed."
             )
+
+
+# Frees up an order slot if placing a new order would exceed Binance's open order limit
+def ensure_order_slot_available(client):
+
+    # Get current open orders
+    open_orders = client.get_open_orders(symbol=TRADE_SYMBOL)
+    current_open_count = len(open_orders)
+
+    # Get max open orders from exchange info
+    max_open_orders = get_max_open_orders(client)
+
+    # Safety fallback if filter missing
+    if not max_open_orders:
+        print("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check orders limit.")
+        return
+
+    # If placing a new order would exceed the limit → free a slot
+    if current_open_count + 1 > max_open_orders:
+
+        print(f"\nOpen order limit reached ({current_open_count}/{max_open_orders}).")
+        print("A sell order must be canceled before placing a new one.")
+
+        # Fetch current market price to measure distance
+        current_price = get_price(client)
+
+        # Filter only SELL limit(-like) orders
+        open_sell_orders = [
+            o for o in open_orders 
+            if o["side"] == "SELL" and o["type"] in ("LIMIT", "LIMIT_MAKER", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT")
+        ]
+
+        if not open_sell_orders:
+            print("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel.")
+            return
+
+        # Select the sell order farthest from the current price
+        def distance_from_current(o):
+            return abs(float(o["price"]) - current_price)
+
+        order_to_cancel = max(open_sell_orders, key=distance_from_current)
+
+        print(
+            f"\nCancelling sell order {order_to_cancel['orderId']} "
+            f"with price {order_to_cancel['price']} (farthest from current price {current_price})"
+        )
+        
+        # Cancel the selected order
+        cancel_order(client, order_to_cancel["orderId"])
+        print("✔ Sell order canceled. Slot freed.\n")
