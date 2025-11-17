@@ -67,10 +67,11 @@ def main_trade_loop():
                 print('There is no last buy price, so we will buy at the market current price.')
                 buy_and_place_sell_order()
 
-            time.sleep(5)  # Avoid hitting rate limits
+            time.sleep(3)  # Avoid hitting rate limits
+            
         except Exception as e:
-            print(f"Error: {e}")
-            time.sleep(10)
+            print(f"[main_trade_loop] Unexpected error: {e}")
+            time.sleep(3)
 
 if __name__ == "__main__":
     main_trade_loop()

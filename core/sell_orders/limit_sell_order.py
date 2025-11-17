@@ -60,15 +60,13 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
                 f"===================================="
             )
 
-            print("\nCheck Binance directly to track sell order completion.")
-
             # Get balance again to see the changes after executing the sell order
             base_balance = get_balance(client, BASE_ASSET)
             quote_balance = get_balance(client, QUOTE_ASSET)
             print(
                 f'\nBalance after placing sell order:'
                 f'\n- {base_balance} {BASE_ASSET}'
-                f'\n- {quote_balance} {QUOTE_ASSET}'
+                f'\n- {quote_balance} {QUOTE_ASSET}\n'
             )
 
             # If order placed successfully, exit loop
