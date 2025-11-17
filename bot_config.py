@@ -32,7 +32,7 @@ TRADE_SIZE = 0.02
 # For example, if we buy BTC at 95,000 USDT and SELL_MARGIN = 400,
 # we will place a sell order at 95,400 USDT.
 # SELL_MARGIN = 400
-SELL_MARGIN = 100
+SELL_MARGIN = 250
 
 # Fixed price change to trigger a rebuy:
 # If the market moves up or down by this fixed amount from our last buy price, we buy again.
@@ -40,7 +40,7 @@ SELL_MARGIN = 100
 # - If price rises to 95,400 → we rebuy
 # - If price drops to 94,600 → we rebuy
 # PRICE_CHANGE_TO_REBUY = 400
-PRICE_CHANGE_TO_REBUY = 100
+PRICE_CHANGE_TO_REBUY = 250
 
 
 
