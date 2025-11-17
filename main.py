@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 import os
 import time
 
-
 # Load API keys from .env
 load_dotenv()
 API_KEY = os.getenv("Testnet_API_Key")
