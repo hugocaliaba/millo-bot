@@ -31,7 +31,7 @@ def place_limit_buy(client):
         orderbook = client.get_order_book(symbol=TRADE_SYMBOL)
         best_bid = float(orderbook["bids"][0][0])
         raw_limit_price = best_bid
-        # raw_limit_price = best_bid * 0.9999999999999999999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
+        # raw_limit_price = best_bid * 0.99999 # <-- # Slightly below best bid to ensure the order is not filled inmediately as a taker.
 
         # Fetch binance filters
         filters = get_filters(client, TRADE_SYMBOL)

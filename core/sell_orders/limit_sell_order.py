@@ -24,7 +24,7 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
             )
 
             # Calculate desired sell price
-            raw_sell_price = last_buy_price * (1 + SELL_MARGIN)    
+            raw_sell_price = last_buy_price + SELL_MARGIN
 
             # Format quantity and price 
             filters = get_filters(client, TRADE_SYMBOL)
