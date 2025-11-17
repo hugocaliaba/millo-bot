@@ -7,11 +7,10 @@ from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
 from bot_config import TRADE_SYMBOL, TRADE_SIZE
 
-from utils.logs.buy_orders import log_limit_buy_order_status
+from utils.logs.order_log_utils import log_limit_buy_order_status
 from bot_config import SELL_MARGIN
 from utils.logs.logger import log_trade_summary
 import time
-from core.sell_orders.sell_logic import update_consolidated_sell_order
 
 COLOR_CIAN = '\033[96m'
 COLOR_FIN = '\033[0m' 
@@ -24,13 +23,11 @@ buy_cooldown_until = 0  # Timestamp hasta el cual no se permiten nuevas compras.
 
 # --- Configuración de la Estrategia Grid ---
 SELL_PROFIT_MARGIN = 0.002  # 0.2% de ganancia # Define tu objetivo de ganancia sobre el precio PROMEDIO de compra.
-GRID_INTERVAL_PERCENTAGE = 0.01  # 1% de caída para promediar # Define cuánto debe bajar el precio para que el bot haga una compra adicional.
+GRID_INTERVAL_PERCENTAGE = 0.002  # 1% de caída para promediar # Define cuánto debe bajar el precio para que el bot haga una compra adicional.
 MAX_GRID_ORDERS = 5 # Define el número máximo de compras que quieres acumular antes de vender.
 
 # --- Tarea 1: Escuchar el precio en vivo ---
 async def listen_to_trades(client: AsyncClient):
-    ##global last_buy_price, is_position_active 
-    ##print('last_buy_price:', last_buy_price)
     global buy_cooldown_until
     bsm = BinanceSocketManager(client)
     socket = bsm.trade_socket(TRADE_SYMBOL)
@@ -43,32 +40,29 @@ async def listen_to_trades(client: AsyncClient):
             try:  
                 msg = await stream.recv()
                 current_price = float(msg['p'])
-                status_message = ""
                 in_cooldown = time.time() < buy_cooldown_until
-                can_buy = False
 
                 # --- 1. Lógica para la primera compra ---
                 if not in_cooldown:
                     if not open_orders:
-                        ##print("\n>> Oportunidad de entrada detectada (mercado plano). <<")
-                        can_buy = True
+                        buy_cooldown_until = time.time() + 60
+                        print("\n--> Decisión: COMPRAR. Lanzando tarea y activando cooldown...")
+                        # ACCIÓN Y CONSECUENCIA INMEDIATAS
+                        asyncio.create_task(place_limit_buy(client, current_price))
+                        
                     
                     # --- 2. Lógica para promediar (comprar más si el precio baja) ---
                     elif len(open_orders) < MAX_GRID_ORDERS:
                         try:
                             last_order_price = open_orders[-1]['price']
                             if current_price < last_order_price * (1 - GRID_INTERVAL_PERCENTAGE):
-                                ##print(f"\n>> Oportunidad de promediar: El precio ({current_price:.2f}) ha caído. <<")
-                                can_buy = True
+                                buy_cooldown_until = time.time() + 60
+                                print(f"\n>> Oportunidad de REBUY. Precio: {current_price:.2f} <<")
+                                print("--> Decisión: COMPRAR. Lanzando tarea y activando cooldown...")
+                                # ACCIÓN Y CONSECUENCIA INMEDIATAS
+                                asyncio.create_task(place_limit_buy(client, current_price))
                         except IndexError:
                             continue # La lista fue vaciada, saltamos a la siguiente iteración.
-
-                # Este bloque es el único que lanza compras y activa el cooldown.
-                if can_buy:
-                    buy_cooldown_until = time.time() + 60
-                    print(f"\n>> Oportunidad detectada. Precio: {current_price:.2f} <<")
-                    print("--> Decisión: COMPRAR. Lanzando tarea y activando cooldown...")
-                    asyncio.create_task(place_limit_buy(client, current_price))
 
                 # --- Visualización del Estado (siempre se ejecuta) ---
                 status_message = ""
@@ -89,7 +83,7 @@ async def listen_to_trades(client: AsyncClient):
 async def listen_to_user_updates(client: AsyncClient):
         """Escucha el user socket para notificaciones de balance y órdenes."""
         ##global is_position_active, last_buy_price, last_trade_cost
-        global open_orders, current_sell_order_id  # Asegúrate de que 'last_trade_cost' NO está aquí.
+        global open_orders ##current_sell_order_id  # Asegúrate de que 'last_trade_cost' NO está aquí
 
         bsm = BinanceSocketManager(client)
         socket = bsm.user_socket()  
@@ -100,53 +94,62 @@ async def listen_to_user_updates(client: AsyncClient):
             while True:
                 try:
                     msg = await stream.recv()
-            
+                    ##print(f"\n[DEBUG_SOCKET_MSG]: {msg}\n")
                     # Reaccionamos solo a los reportes de ejecución de órdenes
-                    if msg['e'] == 'executionReport':
-                        order_status = msg['X']
-                        side = msg['S']
+                    if not msg or msg.get('e') != 'executionReport':
+                        continue
 
-                        # Lógica para cuando se LLENA una orden de COMPRA
-                        if order_status == 'FILLED' and side == 'BUY':
-                            print("\r========================================================================")
-                            print(f"\rACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg['i']}): COMPRA LLENADA")
-                            log_limit_buy_order_status(msg)
+                    order_status = msg.get('X') 
+                    side = msg.get('S')
 
-                            order_info = {
-                                "price": float(msg.get('L', 0.0)),
-                                "qty": float(msg.get('z', 0.0)),
-                                "cost": float(msg.get('Z', 0.0))
-                            }
-                            if order_info['cost'] > 0 and not any(o['cost'] == order_info['cost'] for o in open_orders):
-                                open_orders.append(order_info)
-                                new_id = await update_consolidated_sell_order(client, open_orders, current_sell_order_id)
-                                current_sell_order_id = new_id
+                    # Lógica para cuando se LLENA una orden de COMPRA
+                    if order_status == 'FILLED' and side == 'BUY':
+                        # Este es ahora el ÚNICO lugar que imprime para una compra llenada.
+                        print("\r========================================================================")
+                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
+                        log_limit_buy_order_status(msg)
+                        # Extraemos los datos de ESTA compra específica
+                        buy_price = float(msg.get('L', 0.0))
+                        buy_quantity = float(msg.get('z', 0.0))
+                        buy_cost = float(msg.get('Z', 0.0))
+                        buy_id = msg.get('i')
 
+                        if buy_cost > 0 and not any(o['id'] == buy_id for o in open_orders):
+                            # Añadimos la info a nuestra lista de órdenes abiertas
+                            open_orders.append({
+                                "id": buy_id,
+                                "price": buy_price,
+                                "qty": buy_quantity,
+                                "cost": buy_cost
+                            })
+                            
+                            # --- ¡CAMBIO CLAVE! ---
+                            # Calculamos el objetivo y colocamos la venta SOLO para esta compra.
+                            target_price = buy_price * (1 + SELL_PROFIT_MARGIN)
+                            print(f"\n--> [ACCIÓN] Compra registrada. Colocando orden SELL a {target_price:.2f}...")
+                            ##print(f"--> Colocando orden de venta INDIVIDUAL para {buy_quantity:.8f} a {target_price:.2f}")
+                            await place_limit_sell(client, target_price, buy_quantity)
                     # Lógica para cuando se LLENA una orden de VENTA
                     elif order_status == 'FILLED' and side == 'SELL':
-                        # Solo reaccionamos si tenemos órdenes abiertas y el ID de la venta es el que esperamos.
-                        if open_orders and msg.get('i')  == current_sell_order_id:
-                            print("\r========================================================================")
-                            print(f"\rACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg['i']}): ¡VENTA COMPLETADA!")
-                            log_limit_buy_order_status(msg)
+                        print("\r========================================================================")
+                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
+                        log_limit_buy_order_status(msg)
 
-                            # --- CÁLCULO DE COSTO Y BENEFICIO CORRECTO ---
+                        if open_orders:
+                            print("\n--> [ACCIÓN] Una orden SELL se ha completado.")
                             sell_revenue = float(msg.get('Z', 0.0))
-                            # Ya no usamos 'last_trade_cost'. Calculamos el costo total sumando todas nuestras compras.
-                            total_cost_of_all_buys = sum(o['cost'] for o in open_orders)
+                            # Eliminamos la orden de compra MÁS ANTIGUA de la lista.
+                            closed_buy_order = open_orders.pop(0)
+                            print(f"Cerrando la posición de compra original (ID: {closed_buy_order['id']}).")
+                            # Logueamos el beneficio de ESTE PAR específico.
+                            await log_trade_summary(client, sell_revenue, closed_buy_order['cost'])
+                            print(f"Quedan {len(open_orders)} posiciones abiertas.")
+                    elif order_status == 'NEW' and side == 'SELL':
+                        print("\r========================================================================")
+                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
+                        log_limit_buy_order_status(msg)
 
-                            # Pasamos el costo total a la función de log.
-                            await log_trade_summary(client, sell_revenue, total_cost_of_all_buys)
-                            # --- EL GRAN RESET ---
-                            print(">>> Ciclo de Grid finalizado. Reseteando memoria del bot. <<<")
-                            open_orders.clear()
-                            current_sell_order_id = None
-                            print("========================================================================")
                     
-                except KeyError as e:
-                    # Capturamos específicamente el KeyError para saber qué pasa, pero no detenemos el bot.
-                    ##print(f"\n[Aviso] Se recibió un mensaje sin la clave esperada: {e}. Mensaje: {msg}")
-                    continue # Continuamos al siguiente mensaje.
                 except Exception as e:
                     print(f"Error en listen_to_user_updates: {e}")
                     await asyncio.sleep(10)

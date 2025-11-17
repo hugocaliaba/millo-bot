@@ -3,11 +3,9 @@ from core.shared.balance import get_balance
 from core.shared.orders import cancel_order
 ## core.shared.price import get_price
 from utils.format.binance_format import get_filters, format_price, format_quantity
-from utils.logs.buy_orders import log_limit_buy_order_status
 from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
 from decimal import Decimal
-import asyncio
 
 
 async def place_limit_buy(client, price: float):
@@ -47,14 +45,17 @@ async def place_limit_buy(client, price: float):
             f"Quantity: {quantity} {BASE_ASSET}\n"
             f"========================================================================"
         )
-        # Simplemente colocamos la orden y terminamos.
-        await client.create_order(
-            symbol=TRADE_SYMBOL, side="BUY", type="LIMIT_MAKER",
-            quantity=quantity, price=limit_price
-        )   
-        print(f"\r>>> Orden de compra ENVIADA. El user socket se encargará de la confirmación.\n"
-              f"========================================================================")
-        return True # Devolvemos True para indicar que la orden se envió con éxito.
+        # --- ¡CAMBIO CLAVE! ---
+        # Usamos la función específica 'order_limit_buy' en lugar de 'create_order'
+        order = await client.order_limit_buy(
+            symbol=TRADE_SYMBOL,
+            quantity=quantity,
+            price=limit_price
+        )
+
+        print(f">>> Orden de compra ENVIADA. El user socket se encargará de la confirmación.")
+        print("========================================================================")
+        return order
     except BinanceAPIException as e:
         print(f"Error in place_limit_buy(). Binance API error: {e}")
         return None

@@ -8,11 +8,17 @@ def log_limit_buy_order_status(order):
         side = order.get('S', 'N/A')
         order_type = order.get('o', 'N/A')
         status = order.get('X', 'N/A')
+        
 
         orig_qty = order.get('q', '0.00')
         executed_qty = order.get('z', '0.00')
         cummulative_quote_qty = order.get('Z', '0.00')
-        limit_price = order.get('L', order.get('p', 'N/A'))
+        last_price = order.get('L')
+        price = order.get('p')
+        if last_price in (None, '0', '0.00000000', 0):
+            limit_price = price or 'N/A'
+        else:
+            limit_price = last_price
         
         # Ahora imprimimos las variables que hemos obtenido de forma segura.
         print(f"Side: {side} | Type: {order_type} | Status: {status}")

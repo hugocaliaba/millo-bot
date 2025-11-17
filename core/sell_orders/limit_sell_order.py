@@ -2,12 +2,9 @@ from bot_config import SELL_MARGIN, TRADE_SYMBOL, TRADE_SIZE
 from binance.exceptions import BinanceAPIException
 from utils.format.binance_format import get_filters, format_price, format_quantity
 
-
 # Place a limit sell order
 async def place_limit_sell(client, sell_price: float, quantity: float):
-    #sell_price = round(buy_price * (1 + SELL_MARGIN), 2)
     try:
-        # --- ¡AQUÍ EMPIEZAN LOS CAMBIOS! ---
         # CAMBIO 1: Obtener los filtros para saber el 'step_size'
         filters = await get_filters(client, TRADE_SYMBOL)
         step_size = filters["stepSize"]
@@ -21,13 +18,15 @@ async def place_limit_sell(client, sell_price: float, quantity: float):
         order = await client.create_order( # Usamos create_order para consistencia
             symbol=TRADE_SYMBOL, 
             side="SELL",
-            type="LIMIT",
-            timeInForce="GTC",
+            type="LIMIT_MAKER",
+            ##timeInForce="GTC",
             quantity=formatted_quantity, # <-- Usamos la cantidad recién formateada
             price=formatted_price
         )
 
-        print(f"\r>>> Placed sell order for {formatted_quantity} BTC at: {formatted_price}")
+        print(f"\n--> [REQUEST RESPONSE] SELL order sent. ID: {order.get('orderId', 'N/A')}, Status: {order.get('status', 'N/A')}")
+        print(f"    - Quantity: {formatted_quantity}")
+        print(f"    - Price: {formatted_price} USDT")
         return order 
     except BinanceAPIException as e:
         print(f"Error placing sell order: {e}")

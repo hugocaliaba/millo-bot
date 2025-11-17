@@ -17,7 +17,7 @@ async def get_async_client():
 
 # BOT PARAMETERS
 
-BASE_ASSET = "BTC"  # The asset being traded. This is the coin you buy and sell to generate profit.
+BASE_ASSET = "SOL"  # The asset being traded. This is the coin you buy and sell to generate profit.
 QUOTE_ASSET = "USDT"    # The pricing asset. This is the currency you spend to buy the base asset and receive when selling it.
 TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET    # The market pair we trade on Binance (e.g., BTC + USDT = BTCUSDT).
 
