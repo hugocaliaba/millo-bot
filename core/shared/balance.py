@@ -8,9 +8,9 @@ def get_balance(client, asset):
         return balance
     
     except BinanceAPIException as e:
-        print(f"Error in get_balance(). Binance API error: {e}")
+        print(f"[get_balance] Error. Binance API error: {e}")
         return None
 
     except Exception as e:
-        print(f"Error in get_balance(). Unexpected error: {e}")
+        print(f"[get_balance] Error. Unexpected error: {e}")
         return None

@@ -16,10 +16,10 @@ def get_filters(client, symbol):
         }
     
     except BinanceAPIException as e:
-        print(f"Error in get_filters(). Binance API error: {e}")
+        print(f"[get_filters] Error. Binance API error: {e}")
     
     except Exception as e:
-        print(f"Error in get_filters(). Unexpected error: {e}")
+        print(f"[get_filters] Error. Unexpected error: {e}")
 
 def round_step(value, step):
     """

@@ -17,4 +17,4 @@ def log_limit_buy_order_status(order):
         print("====================================")
 
     except Exception as e:
-        print(f"Error in log_buy_order_details(). Unexpected error: {e}")
+        print(f"[log_limit_buy_order_status] Error. Unexpected error: {e}")

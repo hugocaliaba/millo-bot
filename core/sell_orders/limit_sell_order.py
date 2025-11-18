@@ -78,17 +78,17 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
 
         except BinanceAPIException as e:
             attempt += 1
-            print(f"\n[place_limit_sell] Attempt {attempt} failed with BinanceAPIException: {e}")
+            print(f"\n[place_limit_sell] Error: Attempt {attempt} failed with BinanceAPIException: {e}")
         except Exception as e:
             attempt += 1
-            print(f"\n[place_limit_sell] Attempt {attempt} failed with unexpected error: {e}")
+            print(f"\n[place_limit_sell] Error: Attempt {attempt} failed with unexpected error: {e}")
 
         if attempt < max_retries:
             print(f"\n[place_limit_sell] Retrying in {retry_delay} seconds...\n")
             time.sleep(retry_delay)
         else:
             print(
-                f"\n[place_limit_sell] Maximum retry attempts reached."
+                f"\n[place_limit_sell] Error: Maximum retry attempts reached."
                 f"\n Placing sell order for buy order {buy_order_id} failed."
             )
 
@@ -105,13 +105,13 @@ def ensure_order_slot_available(client):
 
     # Safety fallback if filter missing
     if not max_open_orders:
-        print("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check orders limit.")
+        print("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check max orders limit.")
         return
 
     # If placing a new order would exceed the limit → free a slot
     if current_open_count + 1 > max_open_orders:
 
-        print(f"\nOpen order limit reached ({current_open_count}/{max_open_orders}).")
+        print(f"\n[ensure_order_slot_available] Warning: Open order limit reached ({current_open_count}/{max_open_orders}).")
         print("A sell order must be canceled before placing a new one.")
 
         # Fetch current market price to measure distance
@@ -134,10 +134,10 @@ def ensure_order_slot_available(client):
         order_to_cancel = max(open_sell_orders, key=distance_from_current)
 
         print(
-            f"\nCancelling sell order {order_to_cancel['orderId']} "
+            f"\n[ensure_order_slot_available] Cancelling sell order {order_to_cancel['orderId']}"
             f"with price {order_to_cancel['price']} (farthest from current price {current_price})"
         )
         
         # Cancel the selected order
         cancel_order(client, order_to_cancel["orderId"])
-        print("✔ Sell order canceled. Slot freed.\n")
+        print("[ensure_order_slot_available] ✔ Sell order canceled. Slot freed.\n")

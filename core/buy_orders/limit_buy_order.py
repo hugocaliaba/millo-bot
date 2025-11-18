@@ -24,7 +24,7 @@ def place_limit_buy(client):
         # Determine buy quantity
         quantity_to_buy = get_quantity_to_buy(client)
         if quantity_to_buy is None or quantity_to_buy <= 0:
-            print("Invalid trade size. Skipping buy order.")
+            print("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
             return None, None, None
 
         # Get best BID to place maker order
@@ -108,8 +108,8 @@ def place_limit_buy(client):
             # - immediately rejected if would take liquidity (if it is rejected could be because of this).
             if order_status == BuyOrderStatus.REJECTED.value or order_status == BuyOrderStatus.EXPIRED.value or order_status == BuyOrderStatus.CANCELED.value:
                 print(
-                    f"\nBUY ORDER {order_data['orderId']} {order_status}." 
-                    f"\nOrder full information: {order_data}"
+                    f"\n[place_limit_buy] Error: Buy order {order_data['orderId']} {order_status}." 
+                    f"\nBuy order full information: {order_data}"
                 )
                 return None, None, None
 
@@ -131,7 +131,7 @@ def place_limit_buy(client):
 
             # If partially filled, return partial qty instead of None
             if final_executed_qty > 0:
-                print("Returning partially filled amount.")
+                print(f"Returning partially filled amount: {final_executed_qty} (requested: {requested_qty})")
                 return final_executed_qty, order_limit_price, order_id
 
             # Completely unfilled
@@ -147,11 +147,11 @@ def place_limit_buy(client):
         return executed_qty, order_limit_price, order_id
 
     except BinanceAPIException as e:
-        print(f"Error in place_limit_buy(). Binance API error: {e}")
+        print(f"[place_limit_buy] Error. Binance API error: {e}")
         return None, None, None
 
     except Exception as e:
-        print(f"Error in place_limit_buy(). Unexpected error: {e}")
+        print(f"[place_limit_buy] Error. Unexpected error: {e}")
         return None, None, None
 
 
@@ -179,11 +179,11 @@ def get_quantity_to_buy(client):
 
         # Check if value is above minimum quantity
         if amount_dec < min_qty:
-            print(f"[get_quantity_to_buy] Amount {amount_dec} < minQty {min_qty}. Skipping.")
+            print(f"[get_quantity_to_buy] Error: Amount {amount_dec} < minQty {min_qty}. Skipping.")
             return None
         
         return amount_dec
 
     except Exception as e:
-        print(f"Error in get_quantity_to_buy(). Unexpected error: {e}")
+        print(f"[get_quantity_to_buy] Error. Unexpected error: {e}")
         return None

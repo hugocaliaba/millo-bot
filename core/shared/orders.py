@@ -17,7 +17,7 @@ def cancel_order(client, order_id, retries=3, delay=1):
                 print(f"[cancel_order] Retrying in {delay}s...")
                 time.sleep(delay)
             else:
-                print("[cancel_order] Max retries reached. Cancel failed.")
+                print("[cancel_order] Error. Max retries reached. Cancel failed.")
                 return None
             
 
@@ -35,17 +35,17 @@ def get_max_open_orders(client, retries=3, delay=1):
                             value = int(f["maxNumOrders"])
                             return value
 
-            print("[get_max_open_orders] MAX_NUM_ORDERS filter not found.")
+            print("[get_max_open_orders] Error: MAX_NUM_ORDERS filter not found.")
             return None  # If symbol exists but filter missing
 
         except Exception as e:
-            print(f"[get_max_open_orders] Unexpected error: {e}")
+            print(f"[get_max_open_orders] Error. Unexpected error: {e}")
 
             if attempt < retries:
                 print(f"[get_max_open_orders] Retrying in {delay}s...\n")
                 time.sleep(delay)
             else:
-                print("[get_max_open_orders] Max retries reached. Failed.\n")
+                print("[get_max_open_orders] Error. Max retries reached. Failed.\n")
                 return None
 
                 

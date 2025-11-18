@@ -69,7 +69,7 @@ def main_trade_loop():
             time.sleep(3)  # Avoid hitting rate limits
             
         except Exception as e:
-            print(f"[main_trade_loop] Unexpected error: {e}")
+            print(f"[main_trade_loop] Error. Unexpected error: {e}")
             time.sleep(3)
 
 if __name__ == "__main__":
