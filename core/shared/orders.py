@@ -1,30 +1,33 @@
 import time
 from bot_config import TRADE_SYMBOL
+from logger_config import get_logger
+
+log = get_logger()
 
 
 def cancel_order(client, order_id, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
-            print(f"[cancel_order] Cancel attempt {attempt}/{retries}...")
+            log.info(f"[cancel_order] Cancel attempt {attempt}/{retries}...")
             response = client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
-            print(f"[cancel_order] Order {order_id} canceled successfully.")
+            log.info(f"[cancel_order] Order {order_id} canceled successfully.")
             return response
 
         except Exception as e:
-            print(f"[cancel_order] Unexpected error: {e}")
+            log.error(f"[cancel_order] Unexpected error: {e}")
 
             if attempt < retries:
-                print(f"[cancel_order] Retrying in {delay}s...")
+                log.warning(f"[cancel_order] Retrying in {delay}s...")
                 time.sleep(delay)
             else:
-                print("[cancel_order] Error. Max retries reached. Cancel failed.")
+                log.error("[cancel_order] Error. Max retries reached. Cancel failed.")
                 return None
             
 
 def get_max_open_orders(client, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
-            print(f"[get_max_open_orders] Attempt {attempt}/{retries}...")
+            log.info(f"[get_max_open_orders] Attempt {attempt}/{retries}...")
 
             info = client.get_exchange_info()
 
@@ -35,17 +38,17 @@ def get_max_open_orders(client, retries=3, delay=1):
                             value = int(f["maxNumOrders"])
                             return value
 
-            print("[get_max_open_orders] Error: MAX_NUM_ORDERS filter not found.")
+            log.error("[get_max_open_orders] Error: MAX_NUM_ORDERS filter not found.")
             return None  # If symbol exists but filter missing
 
         except Exception as e:
-            print(f"[get_max_open_orders] Error. Unexpected error: {e}")
+            log.error(f"[get_max_open_orders] Error. Unexpected error: {e}")
 
             if attempt < retries:
-                print(f"[get_max_open_orders] Retrying in {delay}s...\n")
+                log.warning(f"[get_max_open_orders] Retrying in {delay}s...")
                 time.sleep(delay)
             else:
-                print("[get_max_open_orders] Error. Max retries reached. Failed.\n")
+                log.error("[get_max_open_orders] Error. Max retries reached. Failed.")
                 return None
 
                 

@@ -5,6 +5,10 @@ from utils.format.binance_format import get_filters, format_price, format_quanti
 from core.shared.balance import get_balance
 from core.shared.orders import get_max_open_orders, cancel_order
 from core.shared.price import get_price
+from logger_config import get_logger
+
+log = get_logger()
+
 
 # Place a limit sell order with retry mechanism
 def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
@@ -18,11 +22,11 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
             base_balance = get_balance(client, BASE_ASSET)
             quote_balance = get_balance(client, QUOTE_ASSET)
 
-            print(
-                f'\nStarting selling process for buy order {buy_order_id}.'
+            log.info(
+                f'Starting selling process for buy order {buy_order_id}.'
                 f'\nBalance before placing sell order:'
                 f'\n- {base_balance} {BASE_ASSET}'
-                f'\n- {quote_balance} {QUOTE_ASSET}'
+                f'\n- {quote_balance} {QUOTE_ASSET}\n'
             )
 
             # Calculate desired sell price
@@ -36,12 +40,12 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
             formatted_quantity = format_quantity(quantity_to_sell, step_size)
             formatted_price = format_price(raw_sell_price, tick_size)
 
-            print(
+            log.info(
                 f"\n===== PLACING SELL ORDER: =====\n"
                 f"Symbol: {TRADE_SYMBOL}\n"
                 f"Price: {formatted_price} {QUOTE_ASSET}\n"
                 f"Quantity: {formatted_quantity} {BASE_ASSET}\n"
-                f"===================================="
+                f"====================================\n"
             )
 
             # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
@@ -58,17 +62,17 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
             )
 
             order_id = order["orderId"]
-            print(
+            log.info(
                 f"\n===== SELL ORDER PLACED: =====\n"
                 f"- Order ID: {order_id}\n"
-                f"===================================="
+                f"====================================\n"
             )
 
             # Get balance again to see the changes after executing the sell order
             base_balance = get_balance(client, BASE_ASSET)
             quote_balance = get_balance(client, QUOTE_ASSET)
-            print(
-                f'\nBalance after placing sell order:'
+            log.info(
+                f'Balance after placing sell order:'
                 f'\n- {base_balance} {BASE_ASSET}'
                 f'\n- {quote_balance} {QUOTE_ASSET}\n'
             )
@@ -78,18 +82,18 @@ def place_limit_sell(client, quantity_to_sell, last_buy_price, buy_order_id):
 
         except BinanceAPIException as e:
             attempt += 1
-            print(f"\n[place_limit_sell] Error: Attempt {attempt} failed with BinanceAPIException: {e}")
+            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with BinanceAPIException: {e}\n")
         except Exception as e:
             attempt += 1
-            print(f"\n[place_limit_sell] Error: Attempt {attempt} failed with unexpected error: {e}")
+            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with unexpected error: {e}\n")
 
         if attempt < max_retries:
-            print(f"\n[place_limit_sell] Retrying in {retry_delay} seconds...\n")
+            log.warning(f"[place_limit_sell] Retrying in {retry_delay} seconds...\n")
             time.sleep(retry_delay)
         else:
-            print(
-                f"\n[place_limit_sell] Error: Maximum retry attempts reached."
-                f"\n Placing sell order for buy order {buy_order_id} failed."
+            log.error(
+                f"[place_limit_sell] Error: Maximum retry attempts reached.\n"
+                f"Placing sell order for buy order {buy_order_id} failed.\n"
             )
 
 
@@ -105,14 +109,14 @@ def ensure_order_slot_available(client):
 
     # Safety fallback if filter missing
     if not max_open_orders:
-        print("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check max orders limit.")
+        log.error("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check max orders limit.\n")
         return
 
     # If placing a new order would exceed the limit → free a slot
     if current_open_count + 1 > max_open_orders:
 
-        print(f"\n[ensure_order_slot_available] Warning: Open order limit reached ({current_open_count}/{max_open_orders}).")
-        print("A sell order must be canceled before placing a new one.")
+        log.warning(f"[ensure_order_slot_available] Warning: Open order limit reached ({current_open_count}/{max_open_orders}).\n")
+        log.warning("A sell order must be canceled before placing a new one.\n")
 
         # Fetch current market price to measure distance
         current_price = get_price(client)
@@ -124,7 +128,7 @@ def ensure_order_slot_available(client):
         ]
 
         if not open_sell_orders:
-            print("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel.")
+            log.error("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel.\n")
             return
 
         # Select the sell order farthest from the current price
@@ -133,11 +137,11 @@ def ensure_order_slot_available(client):
 
         order_to_cancel = max(open_sell_orders, key=distance_from_current)
 
-        print(
-            f"\n[ensure_order_slot_available] Cancelling sell order {order_to_cancel['orderId']}"
+        log.info(
+            f"[ensure_order_slot_available] Cancelling sell order {order_to_cancel['orderId']}\n"
             f"with price {order_to_cancel['price']} (farthest from current price {current_price})"
         )
         
         # Cancel the selected order
         cancel_order(client, order_to_cancel["orderId"])
-        print("[ensure_order_slot_available] ✔ Sell order canceled. Slot freed.\n")
+        log.info("[ensure_order_slot_available] ✔ Sell order canceled. Slot freed.\n")

@@ -8,6 +8,9 @@ from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
 import time
 from decimal import Decimal
+from logger_config import get_logger
+
+log = get_logger()
 
 
 def place_limit_buy(client):
@@ -16,15 +19,17 @@ def place_limit_buy(client):
         quote_balance = get_balance(client, QUOTE_ASSET)
         base_balance = get_balance(client, BASE_ASSET)
 
-        print(f'\nStarting buying process.'
-              f'\nBalance before buying:'
-              f'\n- {quote_balance} {QUOTE_ASSET}'
-              f'\n- {base_balance} {BASE_ASSET}')
+        log.info(
+            f'Starting buying process...\n'
+            f'Balance before buying:\n'
+            f'- {quote_balance} {QUOTE_ASSET}\n'
+            f'- {base_balance} {BASE_ASSET}\n'
+        )
 
         # Determine buy quantity
         quantity_to_buy = get_quantity_to_buy(client)
         if quantity_to_buy is None or quantity_to_buy <= 0:
-            print("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
+            log.error("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
             return None, None, None
 
         # Get best BID to place maker order
@@ -42,12 +47,12 @@ def place_limit_buy(client):
         quantity = format_quantity(quantity_to_buy, step_size)
         limit_price = format_price(raw_limit_price, tick_size)
 
-        print(
+        log.info(
             f"\n===== PLACING BUY ORDER: =====\n"
             f"Symbol: {TRADE_SYMBOL}\n"
             f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
             f"Quantity: {quantity} {BASE_ASSET}\n"
-            f"===================================="
+            f"====================================\n"
         )
 
         # PLACE LIMIT MAKER ORDER
@@ -60,17 +65,17 @@ def place_limit_buy(client):
         )
 
         order_id = order["orderId"]
-        print(
+        log.info(
             f"\n===== BUY ORDER PLACED: =====\n"
             f"- Order ID: {order_id}\n"
-            f"===================================="
+            f"====================================\n"
         )
 
         # Wait for fills
-        print("\nWaiting for limit maker buy order to fill...")
+        log.info(f"Monitoring buy order {order_id} until it's filled...")
 
         max_wait_seconds = 45
-        poll_interval = 2 # every 2 seconds
+        poll_interval = 3 # every 3 seconds
         waited = 0
 
         executed_qty = 0.0
@@ -82,7 +87,6 @@ def place_limit_buy(client):
 
             order_data = client.get_order(symbol=TRADE_SYMBOL, orderId=order_id)
 
-            print(f"\n===== STATUS OF BUY ORDER {order_id}: =====")
             log_limit_buy_order_status(order_data)
             
             executed_qty = float(order_data.get('executedQty')) # Actual quantity bought
@@ -91,15 +95,15 @@ def place_limit_buy(client):
             order_status = order_data.get('status')
 
             if order_status == BuyOrderStatus.FILLED.value:
-                print(
-                    f"\nBUY ORDER {order_data['orderId']} FILLED."
+                log.info(
+                    f"BUY ORDER {order_data['orderId']} FILLED."
                     f"\nBought {executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
                 )
                 break
 
             if order_status  == BuyOrderStatus.PARTIALLY_FILLED.value:
-                print(
-                    f"\nBUY ORDER {order_data['orderId']} PARTIALLY FILLED." 
+                log.info(
+                    f"BUY ORDER {order_data['orderId']} PARTIALLY FILLED." 
                     f"\nBought {executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
                 )
 
@@ -107,8 +111,8 @@ def place_limit_buy(client):
             # - accepted and sit until filled
             # - immediately rejected if would take liquidity (if it is rejected could be because of this).
             if order_status == BuyOrderStatus.REJECTED.value or order_status == BuyOrderStatus.EXPIRED.value or order_status == BuyOrderStatus.CANCELED.value:
-                print(
-                    f"\n[place_limit_buy] Error: Buy order {order_data['orderId']} {order_status}." 
+                log.error(
+                    f"[place_limit_buy] Error: Buy order {order_data['orderId']} {order_status}." 
                     f"\nBuy order full information: {order_data}"
                 )
                 return None, None, None
@@ -118,20 +122,20 @@ def place_limit_buy(client):
         
         # Handle when order is not fully filled within timeout
         if order_status != BuyOrderStatus.FILLED.value:
-            print(f"\nOrder not filled within timeout. We will cancel order {order_id}")
+            log.warning(f"Order not filled within timeout. We will cancel order {order_id}")
             cancel_response = cancel_order(client, order_id)
 
             # Get final executed quantity from cancel response (more reliable)
             final_executed_qty = float(cancel_response.get("executedQty", executed_qty))
 
-            print(
-                f"\nFinal quantity bought (after cancel):" 
-                f"\n{final_executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}"
+            log.warning(
+                f"Final quantity bought (after cancel):\n" 
+                f"{final_executed_qty} {BASE_ASSET} (requested: {requested_qty}) at {order_limit_price} {QUOTE_ASSET}\n"
             )
 
             # If partially filled, return partial qty instead of None
             if final_executed_qty > 0:
-                print(f"Returning partially filled amount: {final_executed_qty} (requested: {requested_qty})")
+                log.warning(f"Returning partially filled amount: {final_executed_qty} (requested: {requested_qty})")
                 return final_executed_qty, order_limit_price, order_id
 
             # Completely unfilled
@@ -140,18 +144,18 @@ def place_limit_buy(client):
         # Get balance again to see the changes after executing the buy order
         quote_balance = get_balance(client, QUOTE_ASSET)
         base_balance = get_balance(client, BASE_ASSET)
-        print(f'\nBalance after buying:'
+        log.info(f'Balance after buying:'
               f'\n- {quote_balance} {QUOTE_ASSET}'
               f'\n- {base_balance} {BASE_ASSET}\n')
 
         return executed_qty, order_limit_price, order_id
 
     except BinanceAPIException as e:
-        print(f"[place_limit_buy] Error. Binance API error: {e}")
+        log.error(f"[place_limit_buy] Error. Binance API error: {e}")
         return None, None, None
 
     except Exception as e:
-        print(f"[place_limit_buy] Error. Unexpected error: {e}")
+        log.error(f"[place_limit_buy] Error. Unexpected error: {e}")
         return None, None, None
 
 
@@ -179,11 +183,11 @@ def get_quantity_to_buy(client):
 
         # Check if value is above minimum quantity
         if amount_dec < min_qty:
-            print(f"[get_quantity_to_buy] Error: Amount {amount_dec} < minQty {min_qty}. Skipping.")
+            log.error(f"[get_quantity_to_buy] Error: Amount {amount_dec} < minQty {min_qty}. Skipping.")
             return None
         
         return amount_dec
 
     except Exception as e:
-        print(f"[get_quantity_to_buy] Error. Unexpected error: {e}")
+        log.error(f"[get_quantity_to_buy] Error. Unexpected error: {e}")
         return None

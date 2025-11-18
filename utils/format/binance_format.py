@@ -1,5 +1,8 @@
 from decimal import Decimal
 from binance.exceptions import BinanceAPIException
+from logger_config import get_logger
+
+log = get_logger()
 
 
 def get_filters(client, symbol):
@@ -16,10 +19,10 @@ def get_filters(client, symbol):
         }
     
     except BinanceAPIException as e:
-        print(f"[get_filters] Error. Binance API error: {e}")
+        log.error(f"[get_filters] Error. Binance API error: {e}")
     
     except Exception as e:
-        print(f"[get_filters] Error. Unexpected error: {e}")
+        log.error(f"[get_filters] Error. Unexpected error: {e}")
 
 def round_step(value, step):
     """

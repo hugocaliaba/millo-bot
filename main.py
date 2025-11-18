@@ -6,6 +6,7 @@ from core.shared.price import get_price
 from dotenv import load_dotenv
 import os
 import time
+from logger_config import get_logger
 
 # Load API keys from .env
 load_dotenv()
@@ -17,6 +18,10 @@ client = Client(API_KEY, SECRET_KEY, testnet=True)
 
 # Global variables
 last_buy_price = None
+
+# Logger
+log = get_logger()
+
 
 
 def buy_and_place_sell_order():
@@ -34,17 +39,18 @@ def buy_and_place_sell_order():
     #   2. Place a sell order to sell what we bought at a higher price.
     if quantity_bought and buy_price and buy_order_id:
         last_buy_price = buy_price
-        print(f"Last buy price updated to: {last_buy_price}")
+        log.info(f"Last buy price updated to: {last_buy_price}")
         place_limit_sell(client, quantity_bought, last_buy_price, buy_order_id)
 
 
 def main_trade_loop():
     global last_buy_price
-    print('Last buy price:', last_buy_price)
+    log.info(f"Last buy price: {last_buy_price}")
+
     while True:
         try:
             current_price = get_price(client)
-            print('Market Current Price:', current_price)
+            log.info(f"Market Current Price: {current_price}")
 
             # Determine if this is the first buy
             is_first_buy = last_buy_price is None
@@ -59,17 +65,17 @@ def main_trade_loop():
             )
 
             if price_moved_enough:
-                print('Market price moved enough from our last buy price, so we will buy at the current price.')
+                log.info('Market price moved enough from our last buy price, so we will buy at the current price.')
                 buy_and_place_sell_order()
 
             elif is_first_buy:
-                print('There is no last buy price, so we will buy at the market current price.')
+                log.info('There is no last buy price, so we will buy at the market current price.')
                 buy_and_place_sell_order()
 
             time.sleep(3)  # Avoid hitting rate limits
             
         except Exception as e:
-            print(f"[main_trade_loop] Error. Unexpected error: {e}")
+            log.error(f"[main_trade_loop] Error. Unexpected error: {e}")
             time.sleep(3)
 
 if __name__ == "__main__":
