@@ -67,7 +67,7 @@ async def listen_to_trades(client: AsyncClient):
                 # --- Visualización del Estado (siempre se ejecuta) ---
                 status_message = ""
                 if open_orders:
-                    status_message = f"Posición con {len(open_orders)}/{MAX_GRID_ORDERS} compras. Esperando... | Precio: {current_price:.2f} USDT"
+                    status_message = f"Posiciónes {len(open_orders)}/. Esperando... | Precio: {current_price:.2f} USDT"
                 elif time.time() < buy_cooldown_until: # Usamos una comprobación fresca
                     status_message = f"Enfriamiento de compra activo... | Precio: {current_price:.6f} USDT"
                 else:
