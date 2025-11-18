@@ -13,6 +13,8 @@ async def get_async_client():
      raise ValueError("API key and secret key must be set in the .env file.")
 
  client = await AsyncClient.create(api_key, api_secret, testnet=True)
+ ## client.API_URL = 'https://testnet.binance.vision/api'
+
  return client
 
 # BOT PARAMETERS
