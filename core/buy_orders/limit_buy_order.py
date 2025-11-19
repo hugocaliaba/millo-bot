@@ -39,13 +39,12 @@ async def place_limit_buy(client, price: float):
         limit_price = await format_price(raw_limit_price, tick_size)
 
         print(
-            f"\n===== PLACING BUY ORDER: =====\n"
+            f"\n[INTERNAL] ===== PLACING BUY ORDER: ===========================\n"
             f"Symbol: {TRADE_SYMBOL}\n"
             f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
             f"Quantity: {quantity} {BASE_ASSET}\n"
             f"========================================================================"
         )
-        # --- ¡CAMBIO CLAVE! ---
         # Usamos la función específica 'order_limit_buy' en lugar de 'create_order'
         order = await client.order_limit_buy(
             symbol=TRADE_SYMBOL,
@@ -53,8 +52,8 @@ async def place_limit_buy(client, price: float):
             price=limit_price
         )
 
-        print(f">>> Orden de compra ENVIADA. El user socket se encargará de la confirmación.")
-        print("========================================================================")
+        print(f"[REQUEST TO API] Send BUY request. User socket will confirm.")
+        ##print("========================================================================")
         return order
     except BinanceAPIException as e:
         print(f"Error in place_limit_buy(). Binance API error: {e}")

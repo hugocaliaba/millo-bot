@@ -24,7 +24,7 @@ async def place_limit_sell(client, sell_price: float, quantity: float):
             price=formatted_price
         )
 
-        print(f"\n--> [REQUEST RESPONSE] SELL order sent. ID: {order.get('orderId', 'N/A')}, Status: {order.get('status', 'N/A')}")
+        print(f"\n[REQUEST RESPONSE] SELL order sent. ID: {order.get('orderId', 'N/A')}, Status: {order.get('status', 'N/A')}")
         print(f"    - Quantity: {formatted_quantity}")
         print(f"    - Price: {formatted_price} USDT")
         return order 
