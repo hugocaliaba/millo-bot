@@ -26,18 +26,23 @@ async def listen_to_trades(client: AsyncClient):
     socket = bsm.trade_socket(TRADE_SYMBOL)
 
     # Imprimimos el separador una sola vez al inicio
-    print("-> Escuchando precio en tiempo real...")
+    print("[TRADE SOCKET] Escuchando precio en tiempo real...")
 
     async with socket as stream:
         while True:
             try:  
                 msg = await stream.recv()
+
+                if not msg or 'p' not in msg:
+                    print(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
+                    continue
+
                 current_price = float(msg['p'])
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
                 if is_position_active:
-                    status_message = f"BUY NEW - Esperando ... | Precio: {current_price:.2f}"
-                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ", end="")
+                    status_message = f"[TRADE SOCKET] BUY NEW - Esperando ... | Precio: {current_price:.2f}"
+                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
                     continue # Ignoramos la siguiente logica de compra.
 
                 # ------- Lógica de Compra ---------- #
@@ -49,9 +54,9 @@ async def listen_to_trades(client: AsyncClient):
                     # NOTA: Aquí puedes decidir si quieres que se mueva en cualquier dirección (abs) o solo si baja (sin abs)
                     price_moved_enough = abs(current_price - last_buy_price) >= PRICE_CHANGE_THRESHOLD
 
-                # Si es la primera compra O el precio se movió lo suficiente, compramos.
+                # Si es la primera compra O el precio se movió lo suficiente, compramos. 
                 if is_first_buy or price_moved_enough:
-                    print(f"\n--> BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")
+                    print(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")
                     
                     # ¡BLOQUEAMOS! Indicamos que entramos en un ciclo.
                     is_position_active = True 
@@ -60,12 +65,12 @@ async def listen_to_trades(client: AsyncClient):
                     asyncio.create_task(place_limit_buy(client, current_price))
                 
                 else:
-                    # Mensaje de estado mientras esperamos una oportunidad.
-                    status_message = f"Waiting movement of: {time.now} {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
+                    # Mensaje de estado mientras esperamos una oportunidad
+                    status_message = f"Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
                     print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
             except Exception as e:
                 print(f"Error en listen_to_trades: {e}")
-                await asyncio.sleep(10)
+                await asyncio.sleep(10) 
 
 # --- Tarea 2: Escuchar actualizaciones de la cuenta (balance, órdenes) ---
 async def listen_to_user_updates(client: AsyncClient):
