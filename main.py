@@ -1,11 +1,12 @@
 from binance.client import Client
-from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD
+from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
 from core.buy_orders.limit_buy_order import place_limit_buy
 from core.sell_orders.limit_sell_order import place_limit_sell
 import asyncio
 from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
 from bot_config import TRADE_SYMBOL, TRADE_SIZE
+from core.shared.orders import cancel_order
 
 from utils.logs.order_log_utils import log_limit_buy_order_status
 from bot_config import SELL_MARGIN
@@ -18,10 +19,11 @@ COLOR_FIN = '\033[0m'
 # --- Memoria del Bot ---
 is_position_active = False  # True si hemos comprado y estamos esperando la venta.
 last_buy_price = None       # El único precio que nos importa: el de la última compra.
+last_order_info = None
 
 # --- Tarea 1: Escuchar el precio en vivo ---
 async def listen_to_trades(client: AsyncClient):
-    global is_position_active, last_buy_price
+    global is_position_active, last_buy_price, last_order_info
     bsm = BinanceSocketManager(client)
     socket = bsm.trade_socket(TRADE_SYMBOL)
 
@@ -41,7 +43,17 @@ async def listen_to_trades(client: AsyncClient):
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
                 if is_position_active:
-                    status_message = f"[TRADE SOCKET] BUY NEW - Esperando ... | Precio: {current_price:.2f}"
+                    ##funcion que se fije que esa ordn no esta hace siglos
+                    ##cancel_order(client, order_id=None) # <--- PENDIENTE: pasar el ID correcto de la orden pendiente
+                    tiempo_de_la_orden = last_order_info.get('transactTime')
+                    tiempo_actual = int(time.time() * 1000)
+
+                    if tiempo_de_la_orden + TIMEOUT_EN_MILISEGUNDOS < tiempo_actual: # tiempo maximo de espera para confirmacion de compra
+                        await cancel_order(client, order_id=last_order_info.get('orderId'))
+                        is_position_active = False
+                        print(f"\n[TRADE SOCKET] Cancelada orden de compra por timeout. Precio actual: {current_price:.2f}")
+                        continue
+                    status_message = f"[TRADE SOCKET] Waiting confirmation on last buy... | Precio: {current_price:.2f}"
                     print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
                     continue # Ignoramos la siguiente logica de compra.
 
@@ -57,13 +69,12 @@ async def listen_to_trades(client: AsyncClient):
                 # Si es la primera compra O el precio se movió lo suficiente, compramos. 
                 if is_first_buy or price_moved_enough:
                     print(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")
-                    
                     # ¡BLOQUEAMOS! Indicamos que entramos en un ciclo.
-                    is_position_active = True 
                     
                     # Lanzamos la tarea para comprar.
-                    asyncio.create_task(place_limit_buy(client, current_price))
-                
+                    is_position_active = True
+                    last_order_info =  await asyncio.create_task(place_limit_buy(client, current_price))
+
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad
                     status_message = f"Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
@@ -108,8 +119,8 @@ async def listen_to_user_updates(client: AsyncClient):
                         # Calculamos el objetivo y colocamos la venta para esta compra.
                         target_price = buy_price + SELL_MARGIN
                         print(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
-                        is_position_active = False  # Desbloqueamos para nuevas compras
                         await place_limit_sell(client, target_price, buy_quantity)
+                        is_position_active = False  # Desbloqueamos para nuevas compras
                         
                     elif order_status == 'NEW' and side == 'BUY':
                         print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
