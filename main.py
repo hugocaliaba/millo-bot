@@ -51,6 +51,7 @@ async def listen_to_trades(client: AsyncClient):
                     if tiempo_de_la_orden + TIMEOUT_EN_MILISEGUNDOS < tiempo_actual: # tiempo maximo de espera para confirmacion de compra
                         await cancel_order(client, order_id=last_order_info.get('orderId'))
                         is_position_active = False
+                        last_buy_price = None
                         print(f"\n[TRADE SOCKET] Cancelada orden de compra por timeout. Precio actual: {current_price:.2f}")
                         continue
                     status_message = f"[TRADE SOCKET] Waiting confirmation on last buy... | Precio: {current_price:.2f}"
