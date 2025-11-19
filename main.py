@@ -15,15 +15,9 @@ import time
 COLOR_CIAN = '\033[96m'
 COLOR_FIN = '\033[0m' 
 
-
 # --- Memoria del Bot ---
 is_position_active = False  # True si hemos comprado y estamos esperando la venta.
 last_buy_price = None       # El único precio que nos importa: el de la última compra.
-
-# --- Configuración de la Estrategia Grid ---
-##SELL_PROFIT_MARGIN = 0.002  # 0.2% de ganancia # Define tu objetivo de ganancia sobre el precio PROMEDIO de compra.
-##GRID_INTERVAL_PERCENTAGE = 0.002  # 1% de caída para promediar # Define cuánto debe bajar el precio para que el bot haga una compra adicional.
-##MAX_GRID_ORDERS = 5 # Define el número máximo de compras que quieres acumular antes de vender.
 
 # --- Tarea 1: Escuchar el precio en vivo ---
 async def listen_to_trades(client: AsyncClient):
@@ -32,7 +26,7 @@ async def listen_to_trades(client: AsyncClient):
     socket = bsm.trade_socket(TRADE_SYMBOL)
 
     # Imprimimos el separador una sola vez al inicio
-    print("Escuchando precio en tiempo real...")
+    print("-> Escuchando precio en tiempo real...")
 
     async with socket as stream:
         while True:
@@ -67,8 +61,8 @@ async def listen_to_trades(client: AsyncClient):
                 
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad.
-                    status_message = f"Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from las buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
-                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ", end="")
+                    status_message = f"Waiting movement of: {time.now} {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
+                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
             except Exception as e:
                 print(f"Error en listen_to_trades: {e}")
                 await asyncio.sleep(10)
@@ -108,7 +102,7 @@ async def listen_to_user_updates(client: AsyncClient):
                         
                         # Calculamos el objetivo y colocamos la venta para esta compra.
                         target_price = buy_price + SELL_MARGIN
-                        print(f"\n [REQUEST TO API] PLACE SELL ORDER AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
+                        print(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
                         is_position_active = False  # Desbloqueamos para nuevas compras
                         await place_limit_sell(client, target_price, buy_quantity)
                         

@@ -13,16 +13,15 @@ async def get_async_client():
      raise ValueError("API key and secret key must be set in the .env file.")
 
  client = await AsyncClient.create(api_key, api_secret, testnet=True)
- ## client.API_URL = 'https://testnet.binance.vision/api'
+ ## client.API_URL = 'https://testnet.binance.vision/api' ## Esto es solo para el server aws
 
  return client
 
 # BOT PARAMETERS
-
 BASE_ASSET = "SOL"  # The asset being traded. This is the coin you buy and sell to generate profit.
 QUOTE_ASSET = "USDT"    # The pricing asset. This is the currency you spend to buy the base asset and receive when selling it.
 TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET    # The market pair we trade on Binance (e.g., BTC + USDT = BTCUSDT).
 
-SELL_MARGIN = 1  # 0.1% above buy price
+SELL_MARGIN = 1  # above buy price
 TRADE_SIZE = 0.02  # 2% of balance per trade
-PRICE_CHANGE_THRESHOLD = 1  # 0.3% price movement to rebuy
+PRICE_CHANGE_THRESHOLD = 1  # price movement to rebuy

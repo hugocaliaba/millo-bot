@@ -1,7 +1,6 @@
 from bot_config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from core.shared.orders import cancel_order
-## core.shared.price import get_price
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
@@ -81,10 +80,6 @@ async def get_quantity_to_buy(client, price: float):
           return None
         """ step_size = filters["stepSize"]
         min_qty = filters["minQty"] """
-
-        # CORRECTO
-        # Usamos una "list comprehension" para encontrar el diccionario correcto
-        ##lot_size_filter = [f for f in filters if f['filterType'] == 'LOT_SIZE'][0]
 
         # Ahora, extraemos los valores de ESE diccionario específico
         step_size = filters["stepSize"]
