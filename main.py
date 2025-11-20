@@ -8,6 +8,7 @@ from bot_config import TRADE_SYMBOL
 from core.shared.orders import cancel_order
 from bot_config import SELL_MARGIN
 import time
+from decimal import Decimal
 from logger_config import get_logger
 
 
@@ -43,7 +44,7 @@ async def listen_to_trades(client: AsyncClient):
                     log.info(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
                     continue
 
-                current_price = msg['p']
+                current_price = Decimal(msg['p'])
                 log.info(f'[TRADE SOCKET] Current market price: {float(current_price):.2f}')
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
@@ -72,7 +73,7 @@ async def listen_to_trades(client: AsyncClient):
                 price_moved_enough = False # El precio se ha movido lo suficiente (hacia arriba o abajo).
                 
                 if last_buy_price is not None:
-                    price_moved_enough = abs(current_price - last_buy_price) >= PRICE_CHANGE_THRESHOLD # Calculamos si el precio se movio lo suficiente.
+                    price_moved_enough = abs(current_price - last_buy_price) >= Decimal(str(PRICE_CHANGE_THRESHOLD)) # Calculamos si el precio se movio lo suficiente.
 
                 # Si es la primera compra o el precio se movió lo suficiente, compramos. 
                 if is_first_buy or price_moved_enough:
@@ -88,7 +89,10 @@ async def listen_to_trades(client: AsyncClient):
 
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad
-                    log.info(f"\r{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f}{COLOR_FIN}")
+                    log.info(
+                        f"\r{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
+                        f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
+                    )
 
             except Exception as e:
                 log.error(f"Error en listen_to_trades: {e}")
@@ -118,7 +122,7 @@ async def listen_to_user_updates(client: AsyncClient):
 
                     order_status = msg.get('X') 
                     side = msg.get('S')
-                    order_id = msg.get('i', 'N/A')
+                    buy_order_id = msg.get('i', 'N/A')
 
                     # Lógica para cuando se LLENA una orden de COMPRA
                     if order_status == 'FILLED' and side == 'BUY':
@@ -132,15 +136,14 @@ async def listen_to_user_updates(client: AsyncClient):
                         if (buy_price and buy_quantity):
                     
                             # Actualizamos last_buy_price con el precio de la compra completada
-                            last_buy_price = buy_price
+                            last_buy_price = Decimal(buy_price)
                             log.info(f"\r[USER SOCKET] Last buy price updated to: {last_buy_price}")
                             
-                            # Calculamos el objetivo y colocamos la venta para esta compra.
-                            target_price = buy_price + SELL_MARGIN
-                            log.info(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
-                            await place_limit_sell(client, target_price, buy_quantity)
-
-                            is_position_active = False  # Desbloqueamos para nuevas compras
+                            # Ponemos la orden de venta
+                            await place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id)
+                            
+                            # Desbloqueamos para nuevas compras
+                            is_position_active = False  
                         
                     # Lógica para cuando se CREA una orden de COMPRA
                     elif order_status == 'NEW' and side == 'BUY':

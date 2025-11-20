@@ -1,8 +1,6 @@
 from bot_config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
-from core.shared.orders import cancel_order
 from utils.format.binance_format import get_filters, format_price, format_quantity
-from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
 from decimal import Decimal
 from logger_config import get_logger
@@ -39,7 +37,7 @@ async def place_limit_buy(client, price):
 
         log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
 
-        # PLACE LIMIT MAKER ORDER
+        # PLACE LIMIT MAKER BUY ORDER
         order = await client.create_order(
             symbol=TRADE_SYMBOL,
             side="BUY",
@@ -68,34 +66,39 @@ async def place_limit_buy(client, price):
 
 async def get_quantity_to_buy(client, price):
     try:
-        # Get balance in quote asset (e.g., USDT)
+        # Convertir a Decimal EXACTO desde string
+        price = Decimal(str(price))
+
+        # Obtener balance del quote asset
         balance = await get_balance(client, QUOTE_ASSET)
         if balance is None:
             return None
 
-        # Calculate theoretical amount based on balance allocation
-        raw_amount = (balance * TRADE_SIZE) / price
+        balance = Decimal(str(balance))
 
-        # Load Binance Lot Size filters
+        # Convertir TRADE_SIZE a Decimal
+        trade_size = Decimal(str(TRADE_SIZE))
+
+        # Calcular cantidad teórica
+        raw_amount = (balance * trade_size) / price
+
+        # Obtener filtros de Binance
         filters = await get_filters(client, TRADE_SYMBOL)
         if not filters:
-          return None
+            return None
 
-        # Extract values from the filters dictionary
-        step_size = filters["stepSize"]
-        min_qty = filters["minQty"]
+        step_size = Decimal(filters["stepSize"])
+        min_qty = Decimal(filters["minQty"])
 
-        # Format quantity to Binance-valid decimal string
+        # Formatear cantidad con stepSize de Binance
         amount = await format_quantity(raw_amount, step_size)
-
-        # Convert to Decimal for numeric comparison
         amount_dec = Decimal(amount)
 
-        # Check if value is above minimum quantity
+        # Chequear mínimos de Binance
         if amount_dec < min_qty:
             log.error(f"[get_quantity_to_buy] Amount {amount_dec} < minQty {min_qty}. Skipping.")
             return None
-        
+
         return amount_dec
 
     except Exception as e:
