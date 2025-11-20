@@ -2,14 +2,13 @@ from decimal import Decimal
 from binance.exceptions import BinanceAPIException
 from logger_config import get_logger
 
-
 log = get_logger()
 
 
 async def get_filters(client, symbol):
     try:
         info = await client.get_symbol_info(symbol)
-
+        
         price_filter    = next(f for f in info["filters"] if f["filterType"] == "PRICE_FILTER")
         lot_size_filter = next(f for f in info["filters"] if f["filterType"] == "LOT_SIZE")
 
@@ -20,10 +19,11 @@ async def get_filters(client, symbol):
         }
     
     except BinanceAPIException as e:
-        log.error(f"Error in get_filters(). Binance API error: {e}")
+        log.error(f"[get_filters] Error. Binance API error: {e}")
     
     except Exception as e:
-        log.error(f"Error in get_filters(). Unexpected error: {e}")
+        log.error(f"[get_filters] Error. Unexpected error: {e}")
+
 
 async def round_step(value, step):
     """

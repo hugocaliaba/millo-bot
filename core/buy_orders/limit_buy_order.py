@@ -74,17 +74,14 @@ async def get_quantity_to_buy(client, price: float):
             return None
 
         # Calculate theoretical amount based on balance allocation
-        ## price = await get_price(client)
         raw_amount = (balance * TRADE_SIZE) / price
 
         # Load Binance Lot Size filters
         filters = await get_filters(client, TRADE_SYMBOL)
         if not filters:
           return None
-        """ step_size = filters["stepSize"]
-        min_qty = filters["minQty"] """
 
-        # Ahora, extraemos los valores de ESE diccionario específico
+        # Extract values from the filters dictionary
         step_size = filters["stepSize"]
         min_qty = filters["minQty"]
 
@@ -102,5 +99,5 @@ async def get_quantity_to_buy(client, price: float):
         return amount_dec
 
     except Exception as e:
-        log.error(f"Error in get_quantity_to_buy(). Unexpected error: {e}")
+        log.error(f"[get_quantity_to_buy] Error. Unexpected error: {e}")
         return None
