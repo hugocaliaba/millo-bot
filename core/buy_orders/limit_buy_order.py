@@ -12,10 +12,10 @@ async def place_limit_buy(client, price: float):
         quote_balance = await get_balance(client, QUOTE_ASSET)
         base_balance = await get_balance(client, BASE_ASSET)
 
-        print(f'\nStarting buying process.'
-              f'\nBalance before buying:'
-              f'\n- {quote_balance} {QUOTE_ASSET}'
-              f'\n- {base_balance} {BASE_ASSET}')
+        # print(f'\nStarting buying process.'
+        #       f'\nBalance before buying:'
+        #       f'\n- {quote_balance} {QUOTE_ASSET}'
+        #       f'\n- {base_balance} {BASE_ASSET}')
 
         # Determine buy quantity
         quantity_to_buy = await get_quantity_to_buy(client, price) 
@@ -39,10 +39,10 @@ async def place_limit_buy(client, price: float):
 
         print(
             f"\n[INTERNAL] ===== PLACING BUY ORDER: ===========================\n"
-            f"Symbol: {TRADE_SYMBOL}\n"
-            f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
-            f"Quantity: {quantity} {BASE_ASSET}\n"
-            f"========================================================================"
+            ##f"Symbol: {TRADE_SYMBOL}\n"
+            ##f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
+            ##f"Quantity: {quantity} {BASE_ASSET}\n"
+            ##f"========================================================================"
         )
         # Usamos la función específica 'order_limit_buy' en lugar de 'create_order'
         order = await client.order_limit_buy(

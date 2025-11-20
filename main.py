@@ -97,6 +97,7 @@ async def listen_to_user_updates(client: AsyncClient):
             while True:
                 try:
                     msg = await stream.recv()
+                    print(f"\n[USER SOCKET] Mensaje recibido: {msg}")
                     # Reaccionamos solo a los reportes de ejecución de órdenes
                     if not msg or msg.get('e') != 'executionReport':
                         continue
