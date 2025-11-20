@@ -7,11 +7,12 @@ from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
 from bot_config import TRADE_SYMBOL, TRADE_SIZE
 from core.shared.orders import cancel_order
-
-from utils.logs.order_log_utils import log_limit_buy_order_status
 from bot_config import SELL_MARGIN
-from utils.logs.logger import log_trade_summary
 import time
+from logger_config import get_logger
+
+
+log = get_logger()
 
 COLOR_CIAN = '\033[96m'
 COLOR_FIN = '\033[0m' 
@@ -28,7 +29,7 @@ async def listen_to_trades(client: AsyncClient):
     socket = bsm.trade_socket(TRADE_SYMBOL)
 
     # Imprimimos el separador una sola vez al inicio
-    print("[TRADE SOCKET] Escuchando precio en tiempo real...")
+    log.info("[TRADE SOCKET] Escuchando precio en tiempo real...")
 
     async with socket as stream:
         while True:
@@ -36,7 +37,7 @@ async def listen_to_trades(client: AsyncClient):
                 msg = await stream.recv()
 
                 if not msg or 'p' not in msg:
-                    print(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
+                    log.info(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
                     continue
 
                 current_price = float(msg['p'])
@@ -52,10 +53,10 @@ async def listen_to_trades(client: AsyncClient):
                         await cancel_order(client, order_id=last_order_info.get('orderId'))
                         is_position_active = False
                         last_buy_price = None
-                        print(f"\n[TRADE SOCKET] Cancelada orden de compra por timeout. Precio actual: {current_price:.2f}")
+                        log.warning(f"\n[TRADE SOCKET] Cancelada orden de compra por timeout. Precio actual: {current_price:.2f}")
                         continue
                     status_message = f"[TRADE SOCKET] Waiting confirmation on last buy... | Precio: {current_price:.2f}"
-                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
+                    log.info(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}")
                     continue # Ignoramos la siguiente logica de compra.
 
                 # ------- Lógica de Compra ---------- #
@@ -69,7 +70,7 @@ async def listen_to_trades(client: AsyncClient):
 
                 # Si es la primera compra O el precio se movió lo suficiente, compramos. 
                 if is_first_buy or price_moved_enough:
-                    print(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")
+                    log.info(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")
                     # ¡BLOQUEAMOS! Indicamos que entramos en un ciclo.
                     
                     # Lanzamos la tarea para comprar.
@@ -79,9 +80,9 @@ async def listen_to_trades(client: AsyncClient):
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad
                     status_message = f"Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} from last buy price: {last_buy_price:.2f} | Current Price: {current_price:.2f}"
-                    print(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
+                    log.info(f"\r{COLOR_CIAN}{status_message}{COLOR_FIN}   ")
             except Exception as e:
-                print(f"Error en listen_to_trades: {e}")
+                log.error(f"Error en listen_to_trades: {e}")
                 await asyncio.sleep(10) 
 
 # --- Tarea 2: Escuchar actualizaciones de la cuenta (balance, órdenes) ---
@@ -91,13 +92,13 @@ async def listen_to_user_updates(client: AsyncClient):
         bsm = BinanceSocketManager(client)
         socket = bsm.user_socket()  
 
-        print("-> Escuchando eventos de la cuenta de usuario...")
+        log.info("-> Escuchando eventos de la cuenta de usuario...")
         
         async with socket as stream:
             while True:
                 try:
                     msg = await stream.recv()
-                    print(f"\n[USER SOCKET] Mensaje recibido: {msg}")
+                    log.info(f"\n[USER SOCKET] Mensaje recibido: {msg}")
                     # Reaccionamos solo a los reportes de ejecución de órdenes
                     if not msg or msg.get('e') != 'executionReport':
                         continue
@@ -109,8 +110,7 @@ async def listen_to_user_updates(client: AsyncClient):
                     # Lógica para cuando se LLENA una orden de COMPRA
                     if order_status == 'FILLED' and side == 'BUY':
                         # Este es ahora el ÚNICO lugar que imprime para una compra llenada.
-                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
-                        ##log_limit_buy_order_status(msg)
+                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
                        
                         # Extraemos los datos de ESTA compra específica
                         buy_price = float(msg.get('L', 0.0))
@@ -120,39 +120,28 @@ async def listen_to_user_updates(client: AsyncClient):
                         
                         # Calculamos el objetivo y colocamos la venta para esta compra.
                         target_price = buy_price + SELL_MARGIN
-                        print(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
+                        log.info(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
                         await place_limit_sell(client, target_price, buy_quantity)
                         is_position_active = False  # Desbloqueamos para nuevas compras
                         
                     elif order_status == 'NEW' and side == 'BUY':
-                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
-                        ##log_limit_buy_order_status(msg)
+                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
 
                     # Lógica para cuando se LLENA una orden de VENTA
                     elif order_status == 'FILLED' and side == 'SELL':
-                        ##log_limit_buy_order_status(msg)
-                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
+                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
 
                     elif order_status == 'NEW' and side == 'SELL':
-                        print(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
-                        ##log_limit_buy_order_status(msg)
+                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
                                         
                 except Exception as e:
-                    print(f"Error en listen_to_user_updates: {e}")
+                    log.error(f"Error en listen_to_user_updates: {e}")
                     await asyncio.sleep(10)
 
 
 # --- Función Principal (Orquestador) ---
 async def main():
-        # Tarea inicial: Chequear balance al arrancar
         client = await get_async_client()
-        account_info = await client.get_account()
-        balances = account_info['balances']
-        print("--- Balances Iniciales (solo saldos > 0) ---")
-        for asset in balances:
-            if float(asset['free']) > 0 or float(asset['locked']) > 0:
-                print(f"- Activo: {asset['asset']}, Libre: {asset['free']}, Bloqueado: {asset['locked']}")
-        print("-" * 50)
 
         # Lanzamos las tareas en paralelo
         await asyncio.gather(
@@ -163,11 +152,12 @@ async def main():
         # Esta línea solo se ejecutará si las tareas de arriba terminan (en este caso, nunca)
         await client.close_connection()
 
+
 if __name__ == "__main__":
     try:
         # Llamamos a la función principal que orquesta todo
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\n\nConexión cerrada.")
+        log.error("\n\nConexión cerrada.")
     except Exception as e:
-        print(f"\nOcurrió un error inesperado: {e}")
+        log.error(f"\nOcurrió un error inesperado: {e}")

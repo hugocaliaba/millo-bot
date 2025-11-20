@@ -5,6 +5,10 @@ from utils.format.binance_format import get_filters, format_price, format_quanti
 from enums.buy_order_status import BuyOrderStatus
 from binance.exceptions import BinanceAPIException
 from decimal import Decimal
+from logger_config import get_logger
+
+
+log = get_logger()
 
 
 async def place_limit_buy(client, price: float):
@@ -20,7 +24,7 @@ async def place_limit_buy(client, price: float):
         # Determine buy quantity
         quantity_to_buy = await get_quantity_to_buy(client, price) 
         if quantity_to_buy is None or quantity_to_buy <= 0:
-            print("Invalid trade size. Skipping buy order.")
+            log.error("Invalid trade size. Skipping buy order.")
             return None
 
         # Get best BID to place maker order
@@ -37,7 +41,7 @@ async def place_limit_buy(client, price: float):
         quantity = await format_quantity(quantity_to_buy, step_size)
         limit_price = await format_price(raw_limit_price, tick_size)
 
-        print(
+        log.info(
             f"\n[INTERNAL] ===== PLACING BUY ORDER: ===========================\n"
             ##f"Symbol: {TRADE_SYMBOL}\n"
             ##f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
@@ -51,15 +55,15 @@ async def place_limit_buy(client, price: float):
             price=limit_price
         )
 
-        print(f"[REQUEST TO API] Send BUY request. User socket will confirm.")
+        log.info(f"[REQUEST TO API] Send BUY request. User socket will confirm.")
         ##print("========================================================================")
         return order
     except BinanceAPIException as e:
-        print(f"Error in place_limit_buy(). Binance API error: {e}")
+        log.error(f"Error in place_limit_buy(). Binance API error: {e}")
         return None
 
     except Exception as e:
-        print(f"Error in place_limit_buy(). Unexpected error: {e}")
+        log.error(f"Error in place_limit_buy(). Unexpected error: {e}")
         return None
 
 
@@ -93,11 +97,11 @@ async def get_quantity_to_buy(client, price: float):
 
         # Check if value is above minimum quantity
         if amount_dec < min_qty:
-            print(f"[get_quantity_to_buy] Amount {amount_dec} < minQty {min_qty}. Skipping.")
+            log.error(f"[get_quantity_to_buy] Amount {amount_dec} < minQty {min_qty}. Skipping.")
             return None
         
         return amount_dec
 
     except Exception as e:
-        print(f"Error in get_quantity_to_buy(). Unexpected error: {e}")
+        log.error(f"Error in get_quantity_to_buy(). Unexpected error: {e}")
         return None

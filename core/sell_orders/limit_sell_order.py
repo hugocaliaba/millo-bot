@@ -1,6 +1,10 @@
 from bot_config import SELL_MARGIN, TRADE_SYMBOL, TRADE_SIZE
 from binance.exceptions import BinanceAPIException
 from utils.format.binance_format import get_filters, format_price, format_quantity
+from logger_config import get_logger
+
+
+log = get_logger()
 
 # Place a limit sell order
 async def place_limit_sell(client, sell_price: float, quantity: float):
@@ -24,9 +28,9 @@ async def place_limit_sell(client, sell_price: float, quantity: float):
             price=formatted_price
         )
 
-        print(f"\n[REQUEST RESPONSE] SELL order sent. ID: {order.get('orderId', 'N/A')}, Status: {order.get('status', 'N/A')}")
+        log.info(f"\n[REQUEST RESPONSE] SELL order sent. ID: {order.get('orderId', 'N/A')}, Status: {order.get('status', 'N/A')}")
         ##print(f"    - Quantity: {formatted_quantity}")
         ##print(f"    - Price: {formatted_price} USDT")
         return order 
     except BinanceAPIException as e:
-        print(f"Error placing sell order: {e}")
+        log.error(f"Error placing sell order: {e}")
