@@ -1,11 +1,10 @@
-from binance.client import Client
 from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
 from core.buy_orders.limit_buy_order import place_limit_buy
 from core.sell_orders.limit_sell_order import place_limit_sell
 import asyncio
 from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
-from bot_config import TRADE_SYMBOL, TRADE_SIZE
+from bot_config import TRADE_SYMBOL
 from core.shared.orders import cancel_order
 from bot_config import SELL_MARGIN
 import time
@@ -19,8 +18,8 @@ COLOR_FIN = '\033[0m'
 
 # --- Memoria del Bot ---
 is_position_active = False  # True si hemos comprado y estamos esperando la venta.
-last_buy_price = None       # El único precio que nos importa: el de la última compra.
-last_order_info = None
+last_buy_price = None       # Precio de la ultima compra.
+last_order_info = None      # La informacion de la ultima orden de compra que pusimos (BUY NEW).
 
 
 # --- Socket 1: Escuchar el precio en vivo
@@ -45,7 +44,7 @@ async def listen_to_trades(client: AsyncClient):
                     continue
 
                 current_price = float(msg['p'])
-                log.info(f'Current market price: {current_price:.2f}')
+                log.info(f'[TRADE SOCKET] Current market price: {current_price:.2f}')
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
                 if is_position_active:
@@ -81,6 +80,11 @@ async def listen_to_trades(client: AsyncClient):
                     log.info(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")                    
                     is_position_active = True # Bloqueamos cualquier otra compra.
                     last_order_info =  await asyncio.create_task(place_limit_buy(client, current_price)) # Lanzamos la tarea para comprar
+
+                    # Si last_order_info es None significa que la orden de compra no se coloco. 
+                    # Entonces desbloqueamos para que pueda volver a intentar poner otra.
+                    if last_order_info == None:
+                        is_position_active = False
 
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad

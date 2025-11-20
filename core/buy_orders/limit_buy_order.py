@@ -7,7 +7,6 @@ from binance.exceptions import BinanceAPIException
 from decimal import Decimal
 from logger_config import get_logger
 
-
 log = get_logger()
 
 
@@ -16,17 +15,14 @@ async def place_limit_buy(client, price: float):
         quote_balance = await get_balance(client, QUOTE_ASSET)
         base_balance = await get_balance(client, BASE_ASSET)
 
-        # print(f'\nStarting buying process.'
-        #       f'\nBalance before buying:'
-        #       f'\n- {quote_balance} {QUOTE_ASSET}'
-        #       f'\n- {base_balance} {BASE_ASSET}')
+        log.info(f'Starting buying process. Balance before buying: {quote_balance} {QUOTE_ASSET} and {base_balance} {BASE_ASSET}')
 
         # Determine buy quantity
         quantity_to_buy = await get_quantity_to_buy(client, price) 
         if quantity_to_buy is None or quantity_to_buy <= 0:
-            log.error("Invalid trade size. Skipping buy order.")
+            log.error("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
             return None
-
+        
         # Get best BID to place maker order
         orderbook = await client.get_order_book(symbol=TRADE_SYMBOL)
         best_bid = float(orderbook["bids"][0][0])
@@ -41,29 +37,32 @@ async def place_limit_buy(client, price: float):
         quantity = await format_quantity(quantity_to_buy, step_size)
         limit_price = await format_price(raw_limit_price, tick_size)
 
-        log.info(
-            f"\n[INTERNAL] ===== PLACING BUY ORDER: ===========================\n"
-            ##f"Symbol: {TRADE_SYMBOL}\n"
-            ##f"Price: {limit_price} {QUOTE_ASSET} (Best bid: {best_bid})\n"
-            ##f"Quantity: {quantity} {BASE_ASSET}\n"
-            ##f"========================================================================"
-        )
-        # Usamos la función específica 'order_limit_buy' en lugar de 'create_order'
-        order = await client.order_limit_buy(
+        log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
+
+        # PLACE LIMIT MAKER ORDER
+        order = await client.create_order(
             symbol=TRADE_SYMBOL,
+            side="BUY",
+            type="LIMIT_MAKER", # <-- Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
             quantity=quantity,
             price=limit_price
         )
 
-        log.info(f"[REQUEST TO API] Send BUY request. User socket will confirm.")
-        ##print("========================================================================")
+        log.info(f"[REQUEST TO API] BUY ORDER {order.get('orderId', 'N/A')} PLACED. User socket will confirm.")
+
+        # Get balance again to see the changes after executing the buy order
+        quote_balance = get_balance(client, QUOTE_ASSET)
+        base_balance = get_balance(client, BASE_ASSET)
+        log.info(f'Balance after buying: {quote_balance} {QUOTE_ASSET} {base_balance} {BASE_ASSET}')
+        
         return order
+    
     except BinanceAPIException as e:
-        log.error(f"Error in place_limit_buy(). Binance API error: {e}")
+        log.error(f"[place_limit_buy] Error. Binance API error: {e}")
         return None
 
     except Exception as e:
-        log.error(f"Error in place_limit_buy(). Unexpected error: {e}")
+        log.error(f"[place_limit_buy] Error. Unexpected error: {e}")
         return None
 
 
