@@ -51,8 +51,8 @@ async def place_limit_buy(client, price: float):
         log.info(f"[REQUEST TO API] BUY ORDER {order.get('orderId', 'N/A')} PLACED. User socket will confirm.")
 
         # Get balance again to see the changes after executing the buy order
-        quote_balance = get_balance(client, QUOTE_ASSET)
-        base_balance = get_balance(client, BASE_ASSET)
+        quote_balance = await get_balance(client, QUOTE_ASSET)
+        base_balance = await get_balance(client, BASE_ASSET)
         log.info(f'Balance after buying: {quote_balance} {QUOTE_ASSET} {base_balance} {BASE_ASSET}')
         
         return order

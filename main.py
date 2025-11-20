@@ -77,7 +77,7 @@ async def listen_to_trades(client: AsyncClient):
                 # Si es la primera compra o el precio se movió lo suficiente, compramos. 
                 if is_first_buy or price_moved_enough:
                     
-                    log.info(f"\n[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")                    
+                    log.info(f"[TRADE SOCKET] BUY oportunity {current_price:.2f}. Other BUY oportunities blocked till filled.")                    
                     is_position_active = True # Bloqueamos cualquier otra compra.
                     last_order_info =  await asyncio.create_task(place_limit_buy(client, current_price)) # Lanzamos la tarea para comprar
 
