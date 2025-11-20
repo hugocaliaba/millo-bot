@@ -10,7 +10,7 @@ from logger_config import get_logger
 log = get_logger()
 
 
-async def place_limit_buy(client, price: float):
+async def place_limit_buy(client, price):
     try:
         quote_balance = await get_balance(client, QUOTE_ASSET)
         base_balance = await get_balance(client, BASE_ASSET)
@@ -66,7 +66,7 @@ async def place_limit_buy(client, price: float):
         return None
 
 
-async def get_quantity_to_buy(client, price: float):
+async def get_quantity_to_buy(client, price):
     try:
         # Get balance in quote asset (e.g., USDT)
         balance = await get_balance(client, QUOTE_ASSET)
