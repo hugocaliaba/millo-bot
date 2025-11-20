@@ -16,7 +16,7 @@ log = get_logger()
 COLOR_CIAN = '\033[96m'
 COLOR_FIN = '\033[0m' 
 
-# --- Memoria del Bot ---
+# Variables globales
 is_position_active = False  # True si hemos comprado y estamos esperando la venta.
 last_buy_price = None       # Precio de la ultima compra.
 last_order_info = None      # La informacion de la ultima orden de compra que pusimos (BUY NEW).
@@ -43,7 +43,7 @@ async def listen_to_trades(client: AsyncClient):
                     log.info(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
                     continue
 
-                current_price = float(msg['p'])
+                current_price = msg['p']
                 log.info(f'[TRADE SOCKET] Current market price: {current_price:.2f}')
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
@@ -126,19 +126,21 @@ async def listen_to_user_updates(client: AsyncClient):
                         log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
                        
                         # Extraemos los datos de ESTA orden de compra
-                        buy_price = float(msg.get('L', 0.0))
-                        buy_quantity = float(msg.get('z', 0.0))
-                    
-                        # Actualizamos last_buy_price con el precio de la compra completada
-                        last_buy_price = buy_price
-                        log.info(f"\r[USER SOCKET] Last buy price updated to: {last_buy_price}")
-                        
-                        # Calculamos el objetivo y colocamos la venta para esta compra.
-                        target_price = buy_price + SELL_MARGIN
-                        log.info(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
-                        await place_limit_sell(client, target_price, buy_quantity)
+                        buy_price = msg.get('L')
+                        buy_quantity = msg.get('z')
 
-                        is_position_active = False  # Desbloqueamos para nuevas compras
+                        if (buy_price and buy_quantity):
+                    
+                            # Actualizamos last_buy_price con el precio de la compra completada
+                            last_buy_price = buy_price
+                            log.info(f"\r[USER SOCKET] Last buy price updated to: {last_buy_price}")
+                            
+                            # Calculamos el objetivo y colocamos la venta para esta compra.
+                            target_price = buy_price + SELL_MARGIN
+                            log.info(f"\r[REQUEST TO API] Send SELL order request. AT: {target_price:.2f}... Last buy price: {last_buy_price:.2f}. ")
+                            await place_limit_sell(client, target_price, buy_quantity)
+
+                            is_position_active = False  # Desbloqueamos para nuevas compras
                         
                     # Lógica para cuando se CREA una orden de COMPRA
                     elif order_status == 'NEW' and side == 'BUY':
