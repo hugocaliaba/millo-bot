@@ -4,26 +4,27 @@ from binance import AsyncClient
 
 ## ACOUNTS AND KEYS
 async def get_async_client():
- """ Loads API keys from .env and creates an async Binance client. """
- load_dotenv()
- api_key = os.getenv("Testnet_API_Key")
- api_secret = os.getenv("Testnet_Secret_Key")
+    """ Loads API keys from .env and creates an async Binance client. """
+    load_dotenv()
+    api_key = os.getenv("Testnet_API_Key")
+    api_secret = os.getenv("Testnet_Secret_Key")
 
- if not api_key or not api_secret:
-     raise ValueError("API key and secret key must be set in the .env file.")
+    if not api_key or not api_secret:
+        raise ValueError("API key and secret key must be set in the .env file.")
 
- client = await AsyncClient.create(api_key, api_secret, testnet=True)
- ## client.API_URL = 'https://testnet.binance.vision/api' ## Esto es solo para el server aws
+    client = await AsyncClient.create(api_key, api_secret, testnet=True)
+    client.API_URL = 'https://testnet.binance.vision/api' ## Esto es solo para el server aws
 
- return client
+    return client
 
 # BOT PARAMETERS
-BASE_ASSET = "BTC"  # The asset being traded. This is the coin you buy and sell to generate profit.
+BASE_ASSET = "SOL"  # The asset being traded. This is the coin you buy and sell to generate profit.
 QUOTE_ASSET = "USDT"    # The pricing asset. This is the currency you spend to buy the base asset and receive when selling it.
 TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET    # The market pair we trade on Binance (e.g., BTC + USDT = BTCUSDT).
 
-SELL_MARGIN = 50  # above buy price
 TRADE_SIZE = 0.02  # 2% of balance per trade
-PRICE_CHANGE_THRESHOLD = 50  # price movement to rebuy
 
-TIMEOUT_EN_MILISEGUNDOS = 0.5 * 60 * 1000 # minutos espera maximo entre compras
+SELL_MARGIN = 1  # above buy price
+PRICE_CHANGE_THRESHOLD = 1  # price movement to rebuy
+
+TIMEOUT_EN_MILISEGUNDOS = 0.75 * 60 * 1000 # minutos espera maximo entre compras

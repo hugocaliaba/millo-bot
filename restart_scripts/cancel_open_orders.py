@@ -20,7 +20,7 @@ def cancel_all_open_orders():
             print("No open orders found.")
             return
         
-        print(f"Found {len(open_orders)} open orders. Cancelling...\n")
+        print(f"Found {len(open_orders)} open orders. Cancelling...")
 
         for order in open_orders:
             symbol = order["symbol"]
@@ -32,7 +32,7 @@ def cancel_all_open_orders():
             except BinanceAPIException as e:
                 print(f"Failed to cancel order {order_id} ({symbol}): {e.message}")
 
-        print("\nAll cancel operations attempted.")
+        print("All cancel operations attempted.")
     
     except BinanceAPIException as e:
         print(f"Error fetching open orders: {e.message}")

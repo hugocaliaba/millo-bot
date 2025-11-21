@@ -41,7 +41,7 @@ async def listen_to_trades(client: AsyncClient):
                 msg = await stream.recv()
 
                 if not msg or 'p' not in msg:
-                    log.info(f"\n[TRADE SOCKET] Mensaje inválido recibido: {msg}")
+                    log.info(f"[TRADE SOCKET] Mensaje inválido recibido: {msg}")
                     continue
 
                 current_price = Decimal(msg['p'])
@@ -56,7 +56,7 @@ async def listen_to_trades(client: AsyncClient):
 
                     if tiempo_de_la_orden + TIMEOUT_EN_MILISEGUNDOS < tiempo_actual: # Tiempo maximo de espera para confirmacion de compra
                         
-                        log.warning(f"\n[TRADE SOCKET] We will attempt to cancel buy order {order_id} because it's taking too long to FILL")
+                        log.warning(f"[TRADE SOCKET] We will attempt to cancel buy order {order_id} because it's taking too long to FILL")
                         await cancel_order(client, order_id=order_id)
                         is_position_active = False
                         last_buy_price = None
@@ -114,7 +114,6 @@ async def listen_to_user_updates(client: AsyncClient):
             while True:
                 try:
                     msg = await stream.recv()
-                    log.info(f"\n[USER SOCKET] Mensaje recibido: {msg}")
                     
                     # Reaccionamos solo a los reportes de ejecución de órdenes
                     if not msg or msg.get('e') != 'executionReport':
@@ -180,7 +179,7 @@ if __name__ == "__main__":
         asyncio.run(main())
 
     except KeyboardInterrupt:
-        log.error("\n\nConexión cerrada.")
+        log.error("Conexión cerrada.")
 
     except Exception as e:
-        log.error(f"\nOcurrió un error inesperado: {e}")
+        log.error(f"Ocurrió un error inesperado: {e}")
