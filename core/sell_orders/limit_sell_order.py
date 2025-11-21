@@ -38,7 +38,7 @@ async def place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id):
             formatted_quantity = await format_quantity(buy_quantity, step_size)
             formatted_price = await format_price(raw_sell_price, tick_size)
 
-            log.info(f"\r[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
+            log.info(f"[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
             
             # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
             # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price

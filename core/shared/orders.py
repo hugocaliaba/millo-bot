@@ -8,7 +8,6 @@ log = get_logger()
 async def cancel_order(client, order_id, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
-            log.info(f"[cancel_order] Cancel attempt {attempt}/{retries}...")
             response = await client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
             log.info(f"[cancel_order] Order {order_id} canceled successfully.")
             return response
@@ -27,8 +26,6 @@ async def cancel_order(client, order_id, retries=3, delay=1):
 async def get_max_open_orders(client, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
-            log.info(f"[get_max_open_orders] Attempt {attempt}/{retries}...")
-
             info = await client.get_exchange_info()
 
             for symbol in info["symbols"]:

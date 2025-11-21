@@ -63,7 +63,7 @@ async def listen_to_trades(client: AsyncClient):
                         
                         continue
 
-                    log.info(f"\r{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
+                    log.info(f"{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
                     
                     continue # Ignoramos la siguiente logica de compra.
 
@@ -90,7 +90,7 @@ async def listen_to_trades(client: AsyncClient):
                 else:
                     # Mensaje de estado mientras esperamos una oportunidad
                     log.info(
-                        f"\r{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
+                        f"{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
                         f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
                     )
 
@@ -126,7 +126,7 @@ async def listen_to_user_updates(client: AsyncClient):
                     # Lógica para cuando se LLENA una orden de COMPRA
                     if order_status == 'FILLED' and side == 'BUY':
 
-                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
+                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
                        
                         # Extraemos los datos de ESTA orden de compra
                         buy_price = msg.get('L')
@@ -136,7 +136,7 @@ async def listen_to_user_updates(client: AsyncClient):
                     
                             # Actualizamos last_buy_price con el precio de la compra completada
                             last_buy_price = Decimal(buy_price)
-                            log.info(f"\r[USER SOCKET] Last buy price updated to: {last_buy_price}")
+                            log.info(f"[USER SOCKET] Last buy price updated to: {last_buy_price}")
                             
                             # Ponemos la orden de venta
                             await place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id)
@@ -146,15 +146,15 @@ async def listen_to_user_updates(client: AsyncClient):
                         
                     # Lógica para cuando se CREA una orden de COMPRA
                     elif order_status == 'NEW' and side == 'BUY':
-                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
+                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
 
                     # Lógica para cuando se LLENA una orden de VENTA
                     elif order_status == 'FILLED' and side == 'SELL':
-                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
+                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
 
                     # Lógica para cuando se CREA una orden de VENTA
                     elif order_status == 'NEW' and side == 'SELL':
-                        log.info(f"\r[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
+                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
                                         
                 except Exception as e:
                     log.error(f"Error en listen_to_user_updates: {e}")
