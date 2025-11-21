@@ -1,14 +1,132 @@
-from bot_config import SELL_MARGIN, TRADE_SYMBOL
+from bot_config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
 from binance.exceptions import BinanceAPIException
+from utils.format.binance_format import get_filters, format_price, format_quantity
+from core.shared.orders import get_max_open_orders, cancel_order
+from core.shared.price import get_price
+from decimal import Decimal
+from core.shared.balance import get_balance
+from logger_config import get_logger
+import asyncio
+
+log = get_logger()
 
 
 # Place a limit sell order
-def place_limit_sell(client, buy_price, trade_size):
-    sell_price = round(buy_price * (1 + SELL_MARGIN), 2)
-    try:
-        order = client.order_limit_sell(
-            symbol=TRADE_SYMBOL, quantity=trade_size, price=str(sell_price), timeInForce="GTC"
+async def place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id):
+
+    max_retries=3
+    retry_delay=2
+    attempt = 0
+
+    while attempt < max_retries:
+        try:
+
+            base_balance = await get_balance(client, BASE_ASSET)
+            quote_balance = await get_balance(client, QUOTE_ASSET)
+
+            log.info(f'Starting selling process. Balance before placing sell order: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}')
+            log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
+
+            # Calculate desired sell price
+            raw_sell_price = last_buy_price + Decimal(str(SELL_MARGIN))
+
+            # Format quantity and price 
+            filters = await get_filters(client, TRADE_SYMBOL)
+            step_size = filters["stepSize"]
+            tick_size = filters["tickSize"] 
+
+            formatted_quantity = await format_quantity(buy_quantity, step_size)
+            formatted_price = await format_price(raw_sell_price, tick_size)
+
+            log.info(f"[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
+            
+            # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
+            # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price
+            # to free up a slot for the new order.
+            await ensure_order_slot_available(client)
+
+            # PLACE LIMIT MAKER SELL ORDER
+            order = await client.create_order(
+                symbol=TRADE_SYMBOL,
+                side="SELL",
+                type="LIMIT_MAKER",
+                quantity=formatted_quantity,
+                price=formatted_price
+            )
+
+            log.info(f"[REQUEST RESPONSE] SELL order placed. ID: {order.get('orderId', 'N/A')}")
+
+            # Get balance again to see the changes after executing the sell order
+            base_balance = await get_balance(client, BASE_ASSET)
+            quote_balance = await get_balance(client, QUOTE_ASSET)
+            log.info(f'Balance after placing sell order: {base_balance} {BASE_ASSET} {quote_balance} {QUOTE_ASSET}')
+
+            # If order placed successfully, exit loop
+            return
+
+        except BinanceAPIException as e:
+            attempt += 1
+            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with BinanceAPIException: {e}")
+        except Exception as e:
+            attempt += 1
+            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with unexpected error: {e}")
+
+        if attempt < max_retries:
+            log.warning(f"[place_limit_sell] Retrying in {retry_delay} seconds...")
+            await asyncio.sleep(retry_delay)
+
+        else:
+            log.error(
+                f"[place_limit_sell] Error: Maximum retry attempts reached."
+                f"Placing sell order for buy order {buy_order_id} failed."
+            )
+
+
+# Frees up an order slot if placing a new order would exceed Binance's open order limit
+async def ensure_order_slot_available(client):
+
+    # Get current open orders
+    open_orders = await client.get_open_orders(symbol=TRADE_SYMBOL)
+    current_open_count = len(open_orders)
+
+    # Get max open orders from exchange info
+    max_open_orders = await get_max_open_orders(client)
+
+    # Safety fallback if filter missing
+    if not max_open_orders:
+        log.error("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check max orders limit.")
+        return
+
+    # If placing a new order would exceed the limit → free a slot
+    if current_open_count + 1 > max_open_orders:
+
+        log.warning(f"[ensure_order_slot_available] Warning: Open order limit reached ({current_open_count}/{max_open_orders}).")
+        log.warning("A sell order must be canceled before placing a new one.")
+
+        # Fetch current market price to measure distance
+        current_price = await get_price(client)
+
+        # Filter only SELL limit(-like) orders
+        open_sell_orders = [
+            o for o in open_orders 
+            if o["side"] == "SELL" and o["type"] in ("LIMIT", "LIMIT_MAKER", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT")
+        ]
+
+        if not open_sell_orders:
+            log.error("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel.")
+            return
+
+        # Select the sell order farthest from the current price
+        def distance_from_current(o):
+            return abs(float(o["price"]) - current_price)
+
+        order_to_cancel = max(open_sell_orders, key=distance_from_current)
+
+        log.info(
+            f"[ensure_order_slot_available] Cancelling sell order {order_to_cancel['orderId']}"
+            f"with price {order_to_cancel['price']} (farthest from current price {current_price})"
         )
-        print(f"Placed sell order for {trade_size} BTC at: {sell_price}")
-    except BinanceAPIException as e:
-        print(f"Error placing sell order: {e}")
+        
+        # Cancel the selected order
+        cancel_order(client, order_to_cancel["orderId"])
+        log.info("[ensure_order_slot_available] ✔ Sell order canceled. Slot freed.")

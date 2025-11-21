@@ -1,47 +1,82 @@
-from decimal import Decimal
+from decimal import Decimal, getcontext
 from binance.exceptions import BinanceAPIException
+from logger_config import get_logger
+
+log = get_logger()
 
 
-def get_filters(client, symbol):
+async def get_filters(client, symbol):
+    """
+    Retrieves Binance filters and returns consistent Decimals
+    for tickSize, stepSize, and minQty.
+    """
     try:
-        info = client.get_symbol_info(symbol)
+        info = await client.get_symbol_info(symbol)
+        if not info:
+            log.error(f"[get_filters] No symbol info returned for {symbol}")
+            return None
 
-        price_filter    = next(f for f in info["filters"] if f["filterType"] == "PRICE_FILTER")
-        lot_size_filter = next(f for f in info["filters"] if f["filterType"] == "LOT_SIZE")
+        price_filter = next((f for f in info["filters"] if f["filterType"] == "PRICE_FILTER"), None)
+        lot_size_filter = next((f for f in info["filters"] if f["filterType"] == "LOT_SIZE"), None)
+
+        if not price_filter or not lot_size_filter:
+            log.error(f"[get_filters] Missing filters for {symbol}")
+            return None
 
         return {
-            "tickSize":     Decimal(price_filter["tickSize"]),
-            "stepSize":     Decimal(lot_size_filter["stepSize"]),
-            "minQty":       Decimal(lot_size_filter["minQty"]),
+            "tickSize": Decimal(price_filter["tickSize"]),
+            "stepSize": Decimal(lot_size_filter["stepSize"]),
+            "minQty":   Decimal(lot_size_filter["minQty"]),
         }
-    
-    except BinanceAPIException as e:
-        print(f"Error in get_filters(). Binance API error: {e}")
-    
-    except Exception as e:
-        print(f"Error in get_filters(). Unexpected error: {e}")
 
-def round_step(value, step):
+    except BinanceAPIException as e:
+        log.error(f"[get_filters] Binance API error: {e}")
+        return None
+
+    except Exception as e:
+        log.error(f"[get_filters] Unexpected error: {e}")
+        return None
+
+
+async def round_step(value, step):
     """
-    Rounds value DOWN to nearest valid Binance step.
-    Handles LOT_SIZE (quantity) and PRICE_FILTER (price).
+    Rounds DOWN a value to the nearest step according to Binance rules.
+    Exact with Decimal, no floating error.
     """
-    value = Decimal(str(value))
-    step = Decimal(str(step))
+    value = Decimal(value)
+    step = Decimal(step)
+
+    if step == 0:
+        raise ValueError("step cannot be zero")
+
     return (value // step) * step
 
 
-def format_quantity(qty, step_size):
+def normalize_decimal(d):
     """
-    Converts quantity to a valid Binance quantity string.
-    No scientific notation, respects stepSize.
+    Converts Decimal → string without scientific notation,
+    removing trailing zeros but keeping necessary decimals.
     """
-    return str(round_step(qty, step_size))
+    d = d.normalize()
+
+    # Evitar que 1E-8 aparezca como notación científica
+    if "E" in str(d):
+        return format(d, 'f')
+
+    return str(d)
 
 
-def format_price(price, tick_size):
+async def format_quantity(qty, step_size):
     """
-    Converts price to a valid Binance price string.
-    No scientific notation, respects tickSize.
+    Converts qty to a Binance-valid quantity string.
     """
-    return str(round_step(price, tick_size))
+    rounded = await round_step(qty, step_size)
+    return normalize_decimal(rounded)
+
+
+async def format_price(price, tick_size):
+    """
+    Converts price to a Binance-valid price string.
+    """
+    rounded = await round_step(price, tick_size)
+    return normalize_decimal(rounded)
