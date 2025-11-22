@@ -8,8 +8,6 @@ log = get_logger()
 async def get_price(client, retries=3, delay=1):
     for attempt in range(1, retries + 1):
         try:
-            log.info(f"[get_price] Attempt {attempt}/{retries}...")
-
             ticker = await client.get_symbol_ticker(symbol=TRADE_SYMBOL)
 
             if not ticker or ticker.get("price") is None:

@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 /logs
 *.log
+cancelled_sell_orders.json

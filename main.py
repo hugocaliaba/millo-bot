@@ -1,16 +1,14 @@
 from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
-from core.buy_orders.limit_buy_order import place_limit_buy
-from core.sell_orders.limit_sell_order import place_limit_sell
+from core.buy.limit_buy_order import place_limit_buy
+from core.sell.limit_sell_order import place_limit_sell, load_cancelled_orders_from_file, restore_cancelled_sell_orders
 import asyncio
 from binance import AsyncClient, BinanceSocketManager
 from bot_config import get_async_client
 from bot_config import TRADE_SYMBOL
 from core.shared.orders import cancel_order
-from bot_config import SELL_MARGIN
 import time
 from decimal import Decimal
 from logger_config import get_logger
-
 
 log = get_logger()
 
@@ -46,6 +44,10 @@ async def listen_to_trades(client: AsyncClient):
 
                 current_price = Decimal(msg['p'])
                 log.info(f'[TRADE SOCKET] Current market price: {float(current_price):.2f}')
+
+                # Chequeamos si podemos recolocar alguna de las ordenes de venta que cancelamos 
+                # por exceder el limite de ordenes abiertas de Binance
+                await restore_cancelled_sell_orders(client, current_price)
 
                 # Si ya tenemos una BUY NEW, no hacemos NADA más.
                 if is_position_active:
@@ -161,17 +163,20 @@ async def listen_to_user_updates(client: AsyncClient):
                     await asyncio.sleep(5)
 
 
-# Funcion princial. Lanza los 2 sockets en paralelo.
+# Funcion princial. 
+# 1- Carga las ordenes de venta que fueron canceladas porque se excedio el limite de Binance.
+# 2- Lanza los 2 sockets en paralelo.
 async def main():
-        client = await get_async_client()
+        
+        load_cancelled_orders_from_file() # Carga las órdenes en memoria (RAM)
 
+        client = await get_async_client() # Lanzamos los sockets
         await asyncio.gather(
             listen_to_trades(client),
             listen_to_user_updates(client)
         )
 
-        # Esta línea solo se ejecutará si las tareas de arriba terminan (en este caso, nunca)
-        await client.close_connection()
+        await client.close_connection() # Esta línea solo se ejecuta si las tareas de arriba terminan (en este caso, nunca)
 
 
 if __name__ == "__main__":
