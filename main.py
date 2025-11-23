@@ -61,7 +61,6 @@ async def listen_to_trades(client: AsyncClient):
                         log.warning(f"[TRADE SOCKET] We will attempt to cancel buy order {order_id} because it's taking too long to FILL")
                         await cancel_order(client, order_id=order_id)
                         is_position_active = False
-                        last_buy_price = None
                         
                         continue
 
