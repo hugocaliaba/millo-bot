@@ -17,7 +17,7 @@ async def ensure_sell_orders(client: AsyncClient, trade_task, user_task, keepali
 
     unmatched_tolerance = 2   # Number of allowed unmatched BUY FILLED orders
     check_interval_in_seconds = 60   # Run this check every X seconds
-    time_window_minutes = 5   # Time window (in minutes) to fetch recent orders
+    time_window_minutes = 180   # Time window (in minutes) to fetch recent orders
 
     while True:
         try:
