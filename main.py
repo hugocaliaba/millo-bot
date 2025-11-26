@@ -9,6 +9,7 @@ from core.shared.orders import cancel_order
 import time
 from decimal import Decimal
 from logger_config import get_logger
+from health_checks.ensure_sell_orders import ensure_sell_orders
 
 log = get_logger()
 
@@ -201,23 +202,28 @@ async def keep_listen_key_alive(client, listen_key):
         await client.stream_keepalive(listen_key)
 
 
-# Funcion princial. 
-# 1- Carga las ordenes de venta que fueron canceladas porque se excedio el limite de Binance.
-# 2- Lanza los 2 sockets en paralelo.
 async def main():
-        
-        load_cancelled_orders_from_file() # Carga las órdenes en memoria (RAM)
+    client = await get_async_client()
+    listen_key = await client.stream_get_listen_key()
 
-        client = await get_async_client() # Lanzamos los sockets
-        listen_key = await client.stream_get_listen_key()
+    load_cancelled_orders_from_file()
 
-        await asyncio.gather(
-            keep_listen_key_alive(client, listen_key),
-            listen_to_trades(client),
-            listen_to_user_updates(client)
-        )
+    # Launch sockets
+    trade_socket_task = asyncio.create_task(listen_to_trades(client))
+    user_socket_task = asyncio.create_task(listen_to_user_updates(client))
+    keepalive_task = asyncio.create_task(keep_listen_key_alive(client, listen_key))
+    
+    # Launch ensure sell orders health check
+    monitor_task = asyncio.create_task(
+        ensure_sell_orders(client, trade_socket_task, user_socket_task, keepalive_task)
+    )
 
-        await client.close_connection() # Esta línea solo se ejecuta si las tareas de arriba terminan (en este caso, nunca)
+    await asyncio.gather(
+        trade_socket_task,
+        user_socket_task,
+        keepalive_task,
+        monitor_task
+    )
 
 
 if __name__ == "__main__":
