@@ -28,16 +28,17 @@ async def listen_to_trades(client: AsyncClient):
     global last_buy_price
     global last_order_info
 
-    while True:
+    while True:  # Loop de reconexión
+        stream = None
         try:
             bsm = BinanceSocketManager(client)
-            socket = bsm.trade_socket(TRADE_SYMBOL)
+            stream = bsm.trade_socket(TRADE_SYMBOL)
+            async with stream as s:
+                log.info("[TRADE SOCKET] Conectado y escuchando precio en tiempo real...")
 
-            log.info("[TRADE SOCKET] Escuchando precio en tiempo real...")
-
-            async with socket as stream:
-                while True: 
-                        msg = await stream.recv()
+                while True:
+                    try:
+                        msg = await s.recv()
 
                         if not msg or 'p' not in msg:
                             log.info(f"[TRADE SOCKET] Mensaje inválido recibido: {msg}")
@@ -52,7 +53,6 @@ async def listen_to_trades(client: AsyncClient):
 
                         # Si ya tenemos una BUY NEW, no hacemos NADA más.
                         if is_position_active:
-
                             order_id = last_order_info.get('orderId')
                             tiempo_de_la_orden = last_order_info.get('transactTime')
                             tiempo_actual = int(time.time() * 1000)
@@ -96,9 +96,24 @@ async def listen_to_trades(client: AsyncClient):
                                 f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
                             )
 
+                    # Bloque pensando para errores de desconexion. 
+                    # Hacemos 'break' para que vaya al finally y cierre la conexion para volver a crear una nueva.
+                    except Exception as e:
+                        log.error(f"[TRADE SOCKET] Error in inner loop: {e}")
+                        break 
+
         except Exception as e:
-            log.error(f"Error en listen_to_trades: {e}")
-            await asyncio.sleep(5) 
+            log.error(f"[TRADE SOCKET] Error in outer loop: {e}")
+            await asyncio.sleep(5)
+
+        finally:
+            if stream:
+                try:
+                    await stream.close()
+                    log.info("[TRADE SOCKET] Stream cerrado correctamente antes de reconectar.")
+                except Exception as e2:
+                    log.warning(f"[TRADE SOCKET] No se pudo cerrar el stream: {e2}")
+            await asyncio.sleep(2)  # Espera antes de reconectar
 
 
 # --- Socket 2: Escuchar actualizaciones de la cuenta (balance, órdenes)
@@ -107,15 +122,16 @@ async def listen_to_user_updates(client: AsyncClient):
     global is_position_active
     global last_buy_price
 
-    while True:
+    while True:  # Loop de reconexión
+        stream = None
         try:
             bsm = BinanceSocketManager(client)
-            socket = bsm.user_socket()  
+            stream = bsm.user_socket()
+            async with stream as s:
+                log.info("[USER SOCKET] Conectado y escuchando eventos de la cuenta...")
 
-            log.info("-> Escuchando eventos de la cuenta de usuario...")
-            
-            async with socket as stream:
                 while True:
+                    try:
                         msg = await stream.recv()
                         
                         # Reaccionamos solo a los reportes de ejecución de órdenes
@@ -158,10 +174,31 @@ async def listen_to_user_updates(client: AsyncClient):
                         # Lógica para cuando se CREA una orden de VENTA
                         elif order_status == 'NEW' and side == 'SELL':
                             log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
-                                            
+
+                    # Bloque pensando para errores de desconexion. 
+                    # Hacemos 'break' para que vaya al finally y cierre la conexion para volver a crear una nueva.
+                    except Exception as e:
+                        log.error(f"[USER SOCKET] Error in inner loop: {e}")
+                        break
+
         except Exception as e:
-            log.error(f"Error en listen_to_user_updates: {e}")
+            log.error(f"[USER SOCKET] Error in outer loop: {e}")
             await asyncio.sleep(5)
+
+        finally:
+            if stream:
+                try:
+                    await stream.close()
+                    log.info("[USER SOCKET] Stream cerrado correctamente antes de reconectar.")
+                except Exception as e2:
+                    log.warning(f"[USER SOCKET] No se pudo cerrar el stream: {e2}")
+            await asyncio.sleep(3)  # Espera antes de reconectar
+
+
+async def keep_listen_key_alive(client, listen_key):
+    while True:
+        await asyncio.sleep(1800)
+        await client.stream_keepalive(listen_key)
 
 
 # Funcion princial. 
@@ -172,7 +209,10 @@ async def main():
         load_cancelled_orders_from_file() # Carga las órdenes en memoria (RAM)
 
         client = await get_async_client() # Lanzamos los sockets
+        listen_key = await client.stream_get_listen_key()
+
         await asyncio.gather(
+            keep_listen_key_alive(client, listen_key),
             listen_to_trades(client),
             listen_to_user_updates(client)
         )
