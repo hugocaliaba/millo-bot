@@ -104,7 +104,6 @@ async def listen_to_trades(client: AsyncClient):
 
         except Exception as e:
             log.error(f"[TRADE SOCKET] Error in outer loop: {e}")
-            await asyncio.sleep(5)
 
         finally:
             if stream:
@@ -113,7 +112,7 @@ async def listen_to_trades(client: AsyncClient):
                     log.info("[TRADE SOCKET] Stream cerrado correctamente antes de reconectar.")
                 except Exception as e2:
                     log.warning(f"[TRADE SOCKET] No se pudo cerrar el stream: {e2}")
-            await asyncio.sleep(2)  # Espera antes de reconectar
+            await asyncio.sleep(40)  # Espera antes de reconectar
 
 
 # --- Socket 2: Escuchar actualizaciones de la cuenta (balance, órdenes)
@@ -126,6 +125,8 @@ async def listen_to_user_updates(client: AsyncClient):
         stream = None
         try:
             bsm = BinanceSocketManager(client)
+            listen_key = await client.stream_get_listen_key()
+            asyncio.create_task(keep_listen_key_alive(client, listen_key))
             stream = bsm.user_socket()
             async with stream as s:
                 log.info("[USER SOCKET] Conectado y escuchando eventos de la cuenta...")
@@ -183,7 +184,6 @@ async def listen_to_user_updates(client: AsyncClient):
 
         except Exception as e:
             log.error(f"[USER SOCKET] Error in outer loop: {e}")
-            await asyncio.sleep(5)
 
         finally:
             if stream:
@@ -192,7 +192,7 @@ async def listen_to_user_updates(client: AsyncClient):
                     log.info("[USER SOCKET] Stream cerrado correctamente antes de reconectar.")
                 except Exception as e2:
                     log.warning(f"[USER SOCKET] No se pudo cerrar el stream: {e2}")
-            await asyncio.sleep(3)  # Espera antes de reconectar
+            await asyncio.sleep(40)  # Espera antes de reconectar
 
 
 async def keep_listen_key_alive(client, listen_key):
@@ -209,10 +209,8 @@ async def main():
         load_cancelled_orders_from_file() # Carga las órdenes en memoria (RAM)
 
         client = await get_async_client() # Lanzamos los sockets
-        listen_key = await client.stream_get_listen_key()
 
         await asyncio.gather(
-            keep_listen_key_alive(client, listen_key),
             listen_to_trades(client),
             listen_to_user_updates(client)
         )
