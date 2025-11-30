@@ -1,4 +1,5 @@
 from bot_config import TRADE_SYMBOL
+from sockets.shared.close_connection import close_connection
 from sockets.trade.message_handler import handle_book_ticker
 from core.shared.client import client
 from logger_config import get_logger
@@ -29,24 +30,19 @@ async def connect_trade_socket():
             # Keep the connection alive indefinitely
             await asyncio.Event().wait()
 
+        except asyncio.CancelledError:
+            log.warning("[TRADE SOCKET] Task cancelled — closing connection...")
+            await close_connection(connection)
+            break
+
         except Exception as e:
             log.error(f"Trade socket error: {e}")
             log.info(f"[TRADE SOCKET] Reconnecting in {reconnect_delay} seconds...")
-
-            # Close connection if it exists
-            if connection:
-                try:
-                    await connection.close_connection(close_session=True)
-                except Exception as close_err:
-                    log.warning(f"Error closing connection: {close_err}")
+            await close_connection(connection)
 
             # Exponential backoff with jitter
             await asyncio.sleep(reconnect_delay + random.uniform(0, 1))
             reconnect_delay = min(reconnect_delay * 2, 60)  # max 60 seconds
 
         finally:
-            if connection:
-                try:
-                    await connection.close_connection(close_session=True)
-                except Exception:
-                    pass
+            await close_connection(connection)

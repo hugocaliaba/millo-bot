@@ -1,6 +1,7 @@
 from bot_config import TRADE_SYMBOL
 from logger_config import get_logger
 from core.shared.client import client
+import time
 
 log = get_logger()
 
@@ -53,3 +54,22 @@ def get_max_open_orders(symbol):
     except Exception as e:
         log.error(f"[get_max_open_orders] Error. Unexpected error: {e}")
         return None
+    
+
+def get_last_orders(symbol, minutes=5, limit=1000):
+    try:
+        end_time = int(time.time() * 1000)   # now
+        start_time = end_time - minutes * 60 * 1000   # X minutes ago
+
+        response = client.rest_api.all_orders(
+            symbol=symbol,
+            start_time=start_time,
+            end_time=end_time,
+            limit=limit
+        )
+        orders = response.data()
+        
+        return orders
+
+    except Exception as e:
+        log.error(f"[get_last_orders] Unexpected error: {e}")

@@ -1,4 +1,5 @@
 from sockets.user.message_handler import handle_user_stream
+from sockets.shared.close_connection import close_connection
 from core.shared.client import client
 from logger_config import get_logger
 import asyncio
@@ -28,24 +29,19 @@ async def connect_user_socket():
             # Keep the connection alive indefinitely
             await asyncio.Event().wait()
 
-        except Exception as e:
-            log.error(f"User stream socket error: {e}")
-            log.info(f"[USER SOCKET] Reconnecting in {reconnect_delay} seconds...")
+        except asyncio.CancelledError:
+            log.warning("[USER SOCKET] Task cancelled — closing connection...")
+            await close_connection(connection)
+            break
 
-            # Close connection if it exists
-            if connection:
-                try:
-                    await connection.close_connection(close_session=True)
-                except Exception as close_err:
-                    log.warning(f"Error closing user stream connection: {close_err}")
+        except Exception as e:
+            log.error(f"User socket error: {e}")
+            log.info(f"[USER SOCKET] Reconnecting in {reconnect_delay} seconds...")
+            await close_connection(connection)
 
             # Exponential backoff with jitter
             await asyncio.sleep(reconnect_delay + random.uniform(0, 1))
-            reconnect_delay = min(reconnect_delay * 2, 60) # max 60 seconds
+            reconnect_delay = min(reconnect_delay * 2, 60)  # max 60 seconds
 
         finally:
-            if connection:
-                try:
-                    await connection.close_connection(close_session=True)
-                except Exception:
-                    pass
+            await close_connection(connection)

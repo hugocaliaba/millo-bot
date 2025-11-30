@@ -21,14 +21,13 @@ def get_filters(symbol):
 
         symbol_info = symbols[0]  # Because we queried only 1 symbol
 
-        # Extract filters (SymbolFilters objects)
+        # Extract filters
         price_filter = None
         lot_size_filter = None
 
         for f in symbol_info.filters:
             inst = f.actual_instance
 
-            # The SDK gives you typed objects like PriceFilter, LotSizeFilter
             if inst.filter_type == "PRICE_FILTER":
                 price_filter = inst
             elif inst.filter_type == "LOT_SIZE":
@@ -70,7 +69,7 @@ def normalize_decimal(d):
     """
     d = d.normalize()
 
-    # Evitar que 1E-8 aparezca como notación científica
+    # Evitar notación científica (e.g. 1E-8)
     if "E" in str(d):
         return format(d, 'f')
 

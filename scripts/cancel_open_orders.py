@@ -32,5 +32,5 @@ def cancel_all_open_orders():
 if __name__ == "__main__":
     cancel_all_open_orders()
 
-# TO RUN: python3 -m restart_scripts.cancel_open_orders
+# TO RUN: python3 -m scripts.cancel_open_orders
 
