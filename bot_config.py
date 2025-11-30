@@ -8,3 +8,5 @@ SELL_MARGIN = 0.1  # above buy price
 PRICE_CHANGE_THRESHOLD = 0.1  # price movement to rebuy
 
 TIMEOUT_EN_MILISEGUNDOS = 0.75 * 60 * 1000 # minutos espera maximo entre compras
+
+HEALTH_CHECKS = False # Enable or disable health checks.

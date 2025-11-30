@@ -26,7 +26,7 @@ def handle_book_ticker(data):
 
         # Chequeamos si podemos recolocar alguna de las ordenes de venta que cancelamos 
         # por exceder el limite de ordenes abiertas de Binance
-        # restore_cancelled_sell_orders(current_price) # Test before enabling
+        restore_cancelled_sell_orders(current_price)
 
         # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
         # Lo unico que hacemos es chequear que no este hace mucho tiempo intentando completarse.

@@ -11,7 +11,7 @@ def place_buy_order():
     )
     order = response.data()
 
-    print(f"[REQUEST TO API] BUY ORDER {order.order_id} PLACED. User socket will confirm.")
+    print(f"BUY ORDER {order.order_id} PLACED. User socket will confirm.")
 
 if __name__ == "__main__":
     place_buy_order()
