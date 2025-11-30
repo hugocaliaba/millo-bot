@@ -8,12 +8,16 @@ os.makedirs(LOG_DIR, exist_ok=True)
 
 LOG_FILE_PATH = os.path.join(LOG_DIR, "trade_bot.log")
 
+COLOR_CIAN = '\033[96m'
+COLOR_FIN = '\033[0m'
+
 def get_logger(name: str = "trade_bot"):
     """
     Returns a reusable logger instance.
     All modules can import and use this.
     """
     logger = logging.getLogger(name)
+    logger.propagate = False
 
     # Prevent adding handlers multiple times
     if logger.handlers:

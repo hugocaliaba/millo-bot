@@ -1,28 +1,22 @@
-from binance.exceptions import BinanceAPIException
-from logger_config import get_logger
-import asyncio
 from decimal import Decimal
+from logger_config import get_logger
+from core.shared.client import client  # Your new Spot client instance
 
 log = get_logger()
 
+def get_balance(asset: str) -> Decimal | None:
+    try:
+        response = client.rest_api.get_account()
+        account_info = response.data()  # This is already an object
 
-# Get balance for the specified asset
-async def get_balance(client, asset, retries=3, delay=1):
-    for attempt in range(1, retries + 1):
-        try:
-            balance_response = await client.get_asset_balance(asset=asset)
-            balance = Decimal(str(balance_response["free"]))
-            return balance
+        # Access balances attribute directly
+        for b in account_info.balances:  # <- not account_info.get("balances")
+            if b.asset == asset:          # <- b.asset instead of b["asset"]
+                return Decimal(b.free)    # <- b.free instead of b["free"]
 
-        except BinanceAPIException as e:
-            log.error(f"[get_balance] Binance API error: {e}")
+        log.warning(f"[get_balance] Asset {asset} not found in account.")
+        return None
 
-        except Exception as e:
-            log.error(f"[get_balance] Unexpected error: {e}")
-
-        if attempt < retries:
-            log.info(f"[get_balance] Retry {attempt}/{retries} failed. Retrying in {delay}s...")
-            await asyncio.sleep(delay)
-        else:
-            log.error(f"[get_balance] Max retries reached ({retries}). Returning None.")
-            return None
+    except Exception as e:
+        log.error(f"[get_balance] Unexpected error: {e}")
+        return None

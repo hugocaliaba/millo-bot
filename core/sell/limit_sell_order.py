@@ -1,12 +1,11 @@
 from bot_config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
-from binance.exceptions import BinanceAPIException
+from core.shared.client import client
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from core.shared.orders import get_max_open_orders, cancel_order
 from core.shared.price import get_price
 from core.shared.balance import get_balance
 from decimal import Decimal
 from logger_config import get_logger
-import asyncio
 import json
 import os
 
@@ -17,90 +16,67 @@ cancelled_sell_orders = [] # Almacenamiento en memoria (RAM) de las ordenes de v
 
 
 # Place a limit sell order
-async def place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id):
+def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
+    try:
 
-    max_retries=3
-    retry_delay=2
-    attempt = 0
+        base_balance = get_balance(BASE_ASSET)
+        quote_balance = get_balance(QUOTE_ASSET)
 
-    while attempt < max_retries:
-        try:
+        log.info(f'Starting selling process. Balance before placing sell order: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}')
+        log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
 
-            base_balance = await get_balance(client, BASE_ASSET)
-            quote_balance = await get_balance(client, QUOTE_ASSET)
+        # Calculate desired sell price
+        raw_sell_price = last_buy_price + Decimal(str(SELL_MARGIN))
 
-            log.info(f'Starting selling process. Balance before placing sell order: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}')
-            log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
+        # Format quantity and price 
+        filters = get_filters(TRADE_SYMBOL)
+        step_size = filters["stepSize"]
+        tick_size = filters["tickSize"] 
 
-            # Calculate desired sell price
-            raw_sell_price = last_buy_price + Decimal(str(SELL_MARGIN))
+        formatted_quantity = format_quantity(buy_quantity, step_size)
+        formatted_price = format_price(raw_sell_price, tick_size)
+        
+        # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
+        # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price
+        # to free up a slot for the new order.
+        ensure_order_slot_available()
 
-            # Format quantity and price 
-            filters = await get_filters(client, TRADE_SYMBOL)
-            step_size = filters["stepSize"]
-            tick_size = filters["tickSize"] 
+        log.info(f"[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
 
-            formatted_quantity = await format_quantity(buy_quantity, step_size)
-            formatted_price = await format_price(raw_sell_price, tick_size)
-            
-            # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
-            # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price
-            # to free up a slot for the new order.
-            await ensure_order_slot_available(client)
+        # PLACE LIMIT MAKER SELL ORDER
+        response = client.rest_api.new_order(
+            symbol=TRADE_SYMBOL,
+            side="SELL",
+            type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
+            quantity=formatted_quantity,
+            price=formatted_price,
+            new_client_order_id=buy_order_id
+        )
+        order = response.data()
 
-            log.info(f"[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
+        log.info(f"[REQUEST RESPONSE] SELL order placed. ID: {order.order_id}")
 
-            # PLACE LIMIT MAKER SELL ORDER
-            order = await client.create_order(
-                symbol=TRADE_SYMBOL,
-                side="SELL",
-                type="LIMIT_MAKER",
-                quantity=formatted_quantity,
-                price=formatted_price,
-                newClientOrderId=buy_order_id
-            )
+        # Get balance again to see the changes after executing the sell order
+        base_balance =  get_balance(BASE_ASSET)
+        quote_balance = get_balance(QUOTE_ASSET)
+        log.info(f'Balance after placing sell order: {base_balance} {BASE_ASSET} {quote_balance} {QUOTE_ASSET}')
 
-            log.info(f"[REQUEST RESPONSE] SELL order placed. ID: {order.get('orderId', 'N/A')}")
-
-            # Get balance again to see the changes after executing the sell order
-            base_balance = await get_balance(client, BASE_ASSET)
-            quote_balance = await get_balance(client, QUOTE_ASSET)
-            log.info(f'Balance after placing sell order: {base_balance} {BASE_ASSET} {quote_balance} {QUOTE_ASSET}')
-
-            # If order placed successfully, exit loop
-            return
-
-        except BinanceAPIException as e:
-            attempt += 1
-            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with BinanceAPIException: {e}")
-
-        except Exception as e:
-            attempt += 1
-            log.error(f"[place_limit_sell] Error: Attempt {attempt} failed with unexpected error: {e}")
-
-        if attempt < max_retries:
-            log.warning(f"[place_limit_sell] Retrying in {retry_delay} seconds...")
-            await asyncio.sleep(retry_delay)
-
-        else:
-            log.error(
-                f"[place_limit_sell] Error: Maximum retry attempts reached."
-                f"Placing sell order for buy order {buy_order_id} failed."
-            )
+    except Exception as e:
+        log.error(f"[place_limit_sell] Error placing sell order for buy order {buy_order_id}: {e}")
 
 
 # Frees up an order slot if placing a new order would exceed Binance's open order limit
-async def ensure_order_slot_available(client):
-
+def ensure_order_slot_available():
     try:
         # Get current open orders
-        open_orders = await client.get_open_orders(symbol=TRADE_SYMBOL)
+        response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
+        open_orders = response.data()    
         current_open_count = len(open_orders)
 
         # Get max open orders from exchange info
-        max_open_orders = await get_max_open_orders(client)
+        max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
 
-        # Safety fallback if filter missing
+        # # Safety fallback if filter missing
         if not max_open_orders:
             log.error("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance, so we can't check max orders limit.")
             return
@@ -112,12 +88,12 @@ async def ensure_order_slot_available(client):
             log.warning("A sell order must be canceled before placing a new one.")
 
             # Fetch current market price to measure distance
-            current_price = await get_price(client)
-
+            current_price = get_price()
+    
             # Filter only SELL limit(-like) orders
             open_sell_orders = [
-                o for o in open_orders 
-                if o["side"] == "SELL" and o["type"] in ("LIMIT", "LIMIT_MAKER", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT")
+                o for o in open_orders
+                if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "STOP_LOSS_LIMIT", "TAKE_PROFIT_LIMIT")
             ]
 
             if not open_sell_orders:
@@ -126,37 +102,34 @@ async def ensure_order_slot_available(client):
 
             # Select the sell order farthest from the current price
             def distance_from_current(o):
-                return abs(float(o["price"]) - current_price)
+                return abs(float(o.price) - current_price)
 
             order_to_cancel = max(open_sell_orders, key=distance_from_current)
 
             log.info(
-                f"[ensure_order_slot_available] Cancelling sell order {order_to_cancel['orderId']}"
-                f"with price {order_to_cancel['price']} (farthest from current price {current_price})"
+                f"[ensure_order_slot_available] Cancelling sell order {order_to_cancel.order_id}"
+                f" with price {order_to_cancel.price} (farthest from current price {current_price})"
             )
             
             # Cancel the selected order
-            await cancel_order(client, order_to_cancel["orderId"])
-            log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel['orderId']} canceled. Slot freed.")
+            cancel_order(order_to_cancel.order_id)
+            log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} canceled. Slot freed.")
 
             cancelled_sell_orders.append({
-                "orderId": order_to_cancel["orderId"],
-                "price": Decimal(order_to_cancel["price"]),
-                "quantity": Decimal(order_to_cancel["origQty"]),
-                "original_buy_order_id": order_to_cancel.get("clientOrderId", None)
+                "orderId": order_to_cancel.order_id,
+                "price": Decimal(order_to_cancel.price),
+                "quantity": Decimal(order_to_cancel.orig_qty),
+                "original_buy_order_id": order_to_cancel.client_order_id
             })
 
             save_cancelled_orders_to_file()
-            log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel['orderId']} saved.")
-
-    except BinanceAPIException as e:
-        log.error(f"[ensure_order_slot_available] BinanceAPIException: {e}")
+            log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} saved.")
         
     except Exception as e:
-        log.error(f"[ensure_order_slot_available] Unexpected error:: {e}")
+        log.error(f"[ensure_order_slot_available] Unexpected error: {e}")
 
 
-async def restore_cancelled_sell_orders(client, current_price: Decimal):
+def restore_cancelled_sell_orders(current_price: Decimal):
     """
     Revisa si alguna orden SELL cancelada debe recolocarse porque el precio
     actual del mercado está suficientemente cerca de su precio original
@@ -196,8 +169,7 @@ async def restore_cancelled_sell_orders(client, current_price: Decimal):
                     f"{target_price}. Restoring cancelled sell order {order['orderId']}..."
                 )
 
-                await place_limit_sell(
-                    client=client,
+                place_limit_sell(
                     buy_quantity=order["quantity"],
                     last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
                     buy_order_id=order.get("original_buy_order_id")

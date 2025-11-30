@@ -13,10 +13,10 @@ client = Client(API_KEY, SECRET_KEY, testnet=True)
 
 # Hardcoded market sell order
 order = client.create_order(
-    symbol='BTCUSDT',
+    symbol='SOLFDUSD',
     side='SELL',
     type='MARKET',
-    quantity='1.000'  # hardcoded amount of BTC to sell
+    quantity='27.49100000'  # hardcoded amount of BTC to sell
 )
 
 print("Sell order placed:")

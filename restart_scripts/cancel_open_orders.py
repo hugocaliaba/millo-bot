@@ -1,20 +1,11 @@
-from binance.client import Client
-from binance.exceptions import BinanceAPIException
-from dotenv import load_dotenv
-import os
-
-load_dotenv()
-
-API_KEY = os.getenv("Testnet_API_Key")
-SECRET_KEY = os.getenv("Testnet_Secret_Key")
-
-# Create Binance Spot Testnet client
-client = Client(API_KEY, SECRET_KEY, testnet=True)
+from core.shared.client import client
+from core.shared.orders import cancel_order
+from bot_config import TRADE_SYMBOL
 
 def cancel_all_open_orders():
     try:
-        # Get all open orders across all symbols
-        open_orders = client.get_open_orders()
+        response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
+        open_orders = response.data()    
         
         if not open_orders:
             print("No open orders found.")
@@ -23,19 +14,19 @@ def cancel_all_open_orders():
         print(f"Found {len(open_orders)} open orders. Cancelling...")
 
         for order in open_orders:
-            symbol = order["symbol"]
-            order_id = order["orderId"]
+            order_id = order.order_id
 
             try:
-                result = client.cancel_order(symbol=symbol, orderId=order_id)
-                print(f"Cancelled order {order_id} ({symbol})")
-            except BinanceAPIException as e:
-                print(f"Failed to cancel order {order_id} ({symbol}): {e.message}")
+                cancel_order(order_id)
+                print(f"Cancelled order {order_id}")
+
+            except Exception as e:
+                print(f"Failed to cancel order {order_id}: {e}")
 
         print("All cancel operations attempted.")
     
-    except BinanceAPIException as e:
-        print(f"Error fetching open orders: {e.message}")
+    except Exception as e:
+        print(f"Error canceling open orders: {e}")
 
 
 if __name__ == "__main__":

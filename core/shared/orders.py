@@ -1,49 +1,55 @@
-import asyncio
 from bot_config import TRADE_SYMBOL
 from logger_config import get_logger
-
+from core.shared.client import client
 
 log = get_logger()
 
-async def cancel_order(client, order_id, retries=3, delay=1):
-    for attempt in range(1, retries + 1):
-        try:
-            response = await client.cancel_order(symbol=TRADE_SYMBOL, orderId=order_id)
-            log.info(f"[cancel_order] Order {order_id} canceled successfully.")
-            return response
 
-        except Exception as e:
-            log.error(f"[cancel_order] Unexpected error: {e}")
+def cancel_order(order_id):
+    """
+    Cancel an active order.
+    """
+    try:
+        response = client.rest_api.delete_order(
+            symbol=TRADE_SYMBOL,
+            order_id=str(order_id)
+        )
+        result = response.data()
+        log.info(f"[cancel_order] Order {order_id} canceled successfully. Status: {getattr(result, 'status', 'N/A')}")
+        return result
 
-            if attempt < retries:
-                log.info(f"[cancel_order] Retrying in {delay}s...")
-                await asyncio.sleep(delay)
-            else:
-                log.error("[cancel_order] Error. Max retries reached. Cancel failed.")
-                return None
+    except Exception as e:
+        log.error(f"[cancel_order] Unexpected error: {e}")
+        return None
             
 
-async def get_max_open_orders(client, retries=3, delay=1):
-    for attempt in range(1, retries + 1):
-        try:
-            info = await client.get_exchange_info()
+def get_max_open_orders(symbol):
+    """
+    Get the number of maximum open orders Binance allows.
+    """
+    try:
+        response = client.rest_api.exchange_info(symbol=symbol)
+        data = response.data()
+        symbols = data.symbols
 
-            for symbol in info["symbols"]:
-                if symbol["symbol"] == TRADE_SYMBOL:
-                    for f in symbol["filters"]:
-                        if f["filterType"] == "MAX_NUM_ORDERS":
-                            value = int(f["maxNumOrders"])
-                            return value
+        if not symbols or len(symbols) == 0:
+            log.error(f"[get_filters] No symbol info returned for {symbol}")
+            return None
+        
+        symbol_info = symbols[0]  # Because we queried only 1 symbol
 
-            log.error("[get_max_open_orders] Error: MAX_NUM_ORDERS filter not found.")
-            return None  # If symbol exists but filter missing
+        for f in symbol_info.filters:
+            inst = f.actual_instance
+            if hasattr(inst, "filter_type") and inst.filter_type == "MAX_NUM_ORDERS":
+                if hasattr(inst, "max_num_orders"):
+                    return int(inst.max_num_orders)
+                else:
+                    log.error("[get_max_open_orders] max_num_orders attribute missing.")
+                    return None
 
-        except Exception as e:
-            log.error(f"[get_max_open_orders] Error. Unexpected error: {e}")
+        log.error("[get_max_open_orders] Error: MAX_NUM_ORDERS filter not found.")
+        return None  
 
-            if attempt < retries:
-                log.warning(f"[get_max_open_orders] Retrying in {delay}s...")
-                await asyncio.sleep(delay)
-            else:
-                log.error("[get_max_open_orders] Error. Max retries reached. Failed.")
-                return None
+    except Exception as e:
+        log.error(f"[get_max_open_orders] Error. Unexpected error: {e}")
+        return None
