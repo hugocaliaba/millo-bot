@@ -3,6 +3,7 @@ import json
 import os
 from logs.logger_config import get_logger
 from decimal import Decimal
+import core.sell.cancel_orders.state as state
 
 log = get_logger()
 
@@ -10,14 +11,13 @@ log = get_logger()
 def save_cancelled_orders_to_file():
     try:
         with open(CANCELLED_ORDERS_FILE, "w") as f:
-            json.dump(cancelled_sell_orders, f, default=decimal_to_str, indent=4)
+            json.dump(state.cancelled_sell_orders, f, default=decimal_to_str, indent=4)
     except Exception as e:
         log.error(f"[save_cancelled_orders_to_file] Error saving file: {e}")
 
 
 def load_cancelled_orders_from_file():
-    global cancelled_sell_orders
-    
+
     if not os.path.exists(CANCELLED_ORDERS_FILE):
         return
 
@@ -30,9 +30,9 @@ def load_cancelled_orders_from_file():
             order["price"] = Decimal(order["price"])
             order["quantity"] = Decimal(order["quantity"])
 
-        cancelled_sell_orders = data
+        state.cancelled_sell_orders = data
 
-        log.info(f"[load_cancelled_orders_from_file] Loaded {len(cancelled_sell_orders)} cancelled orders.")
+        log.info(f"[load_cancelled_orders_from_file] Loaded {len(state.cancelled_sell_orders)} cancelled orders.")
 
     except Exception as e:
         log.error(f"[load_cancelled_orders_from_file] Error loading file: {e}")
