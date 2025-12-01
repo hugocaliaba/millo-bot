@@ -28,7 +28,8 @@ async def connect_trade_socket():
             reconnect_delay = 1  # reset backoff on successful connection
 
             # Keep the connection alive indefinitely
-            await asyncio.Event().wait()
+            while True:
+                await asyncio.sleep(1)
 
         except asyncio.CancelledError:
             log.warning("[TRADE SOCKET] Task cancelled — closing connection...")
