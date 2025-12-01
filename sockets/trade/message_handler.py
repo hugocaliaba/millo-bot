@@ -1,7 +1,7 @@
 from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
 import sockets.shared.state as state
 from core.buy.limit_buy_order import place_limit_buy
-from core.sell.limit_sell_order import restore_cancelled_sell_orders
+from core.sell.cancel_orders.restore import restore_cancelled_sell_orders
 from core.shared.orders import cancel_order
 from logger_config import get_logger, COLOR_CIAN, COLOR_FIN
 from decimal import Decimal

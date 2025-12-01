@@ -16,7 +16,7 @@ def cancel_order(order_id):
             order_id=str(order_id)
         )
         result = response.data()
-        log.info(f"[cancel_order] Order {order_id} canceled successfully. Status: {getattr(result, 'status', 'N/A')}")
+        log.info(f"[cancel_order] Order {order_id} canceled successfully.")
         return result
 
     except Exception as e:

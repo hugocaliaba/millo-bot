@@ -1,3 +1,5 @@
+from bot_config import STOP_LOSS
+from core.sell.oco_sell_order import place_oco_sell
 from core.sell.limit_sell_order import place_limit_sell
 from logger_config import get_logger
 from decimal import Decimal
@@ -37,10 +39,13 @@ def handle_user_stream(data):
                 # Actualizamos last_buy_price con el precio de la compra completada
                 state.last_buy_price = Decimal(buy_price)
                 log.info(f"[USER SOCKET] Last buy price updated to: {state.last_buy_price}")
-                
+
                 # Ponemos la orden de venta
-                place_limit_sell(buy_quantity, state.last_buy_price, buy_order_id)
-                
+                if STOP_LOSS:
+                    place_oco_sell(buy_quantity, state.last_buy_price, buy_order_id)
+                else:
+                    place_limit_sell(buy_quantity, state.last_buy_price, buy_order_id)
+                                
                 # Desbloqueamos para nuevas compras
                 state.is_position_active = False  
 
