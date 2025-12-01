@@ -17,11 +17,29 @@ def place_limit_buy(price):
 
         log.info(f'Starting buying process. Balance before buying: {quote_balance} {QUOTE_ASSET} and {base_balance} {BASE_ASSET}')
 
-        # Determine buy quantity
-        quantity_to_buy = get_quantity_to_buy(price) 
-        if quantity_to_buy is None or quantity_to_buy <= 0:
+        # -----------------------------------------------
+        # 1) Determine quantity to buy
+        # -----------------------------------------------
+        quantity_raw = get_quantity_raw(price)
+
+        if quantity_raw is None or quantity_raw <= 0:
             log.error("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
             return None
+
+        # Get Binance filters
+        filters = get_filters(TRADE_SYMBOL)
+        step_size = Decimal(filters["stepSize"])
+        min_qty = Decimal(filters["minQty"])
+
+        quantity = Decimal(format_quantity(quantity_raw, step_size))
+
+        if quantity < min_qty:
+            log.error(f"[get_quantity_to_buy] Quantity {quantity} < minQty {min_qty}. Skipping")
+            return None
+        
+        # -----------------------------------------------
+        # 2) Determine price
+        # -----------------------------------------------
         
         # Get best BID to place maker order
         response = client.rest_api.depth(symbol=TRADE_SYMBOL, limit=5)
@@ -29,18 +47,15 @@ def place_limit_buy(price):
         best_bid = float(orderbook.bids[0][0])
         raw_limit_price = best_bid * 1  # Adjust multiplier if desired
         
-        # Fetch binance filters
-        filters = get_filters(TRADE_SYMBOL)
         tick_size = filters["tickSize"]
-        step_size = filters["stepSize"]
-
-        # Format quantity & price
-        quantity = format_quantity(quantity_to_buy, step_size)
         limit_price = format_price(raw_limit_price, tick_size)
+
+        # -----------------------------------------------
+        # 3) Place LIMIT-MAKER BUY ORDER
+        # -----------------------------------------------
 
         log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
 
-        # PLACE LIMIT MAKER BUY ORDER
         response = client.rest_api.new_order(
             symbol=TRADE_SYMBOL,
             side="BUY",
@@ -64,7 +79,7 @@ def place_limit_buy(price):
         return None
     
 
-def get_quantity_to_buy(price):
+def get_quantity_raw(price):
     try:
         price = Decimal(str(price))
 
@@ -72,25 +87,12 @@ def get_quantity_to_buy(price):
         balance_base = get_balance_base()
 
         # La cantidad del BASE_ASSET (e.g. USDT) que vamos a gastar
-        amount_to_spend = balance_base / Decimal(str(TRADE_SIZE))
+        base_asset_to_spend = balance_base / Decimal(str(TRADE_SIZE))
 
         # La cantidad del QUOTE_ASSET (e.g. BTC) que vamos a comprar
-        raw_amount = amount_to_spend / price
+        quantity_raw = base_asset_to_spend / price
 
-        # Obtener filtros de Binance
-        filters = get_filters(TRADE_SYMBOL)
-        step_size = Decimal(filters["stepSize"])
-        min_qty = Decimal(filters["minQty"])
-
-        # Ajustar a stepSize
-        amount = format_quantity(raw_amount, step_size)
-        amount_dec = Decimal(amount)
-
-        if amount_dec < min_qty:
-            log.error(f"[get_quantity_to_buy] Amount {amount_dec} < minQty {min_qty}. Skipping")
-            return None
-
-        return amount_dec
+        return quantity_raw
 
     except Exception as e:
         log.error(f"[get_quantity_to_buy] Error: {e}")
