@@ -49,18 +49,12 @@ def restore_cancelled_sell_orders(current_price: Decimal):
                     f"{target_price}. Restoring cancelled sell order {order['orderId']}..."
                 )
 
-                if STOP_LOSS:
-                    place_oco_sell(
-                        buy_quantity=order["quantity"],
-                        last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
-                        buy_order_id=order.get("original_buy_order_id")
-                    )
-                else:
-                    place_limit_sell(
-                        buy_quantity=order["quantity"],
-                        last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
-                        buy_order_id=order.get("original_buy_order_id")
-                    )
+                sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
+                sell_func(
+                    buy_quantity=order["quantity"],
+                    last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
+                    buy_order_id=order.get("original_buy_order_id")
+                )
 
                 state.cancelled_sell_orders.remove(order)
                 save_cancelled_orders_to_file()

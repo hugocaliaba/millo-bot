@@ -41,11 +41,9 @@ def handle_user_stream(data):
                 log.info(f"[USER SOCKET] Last buy price updated to: {state.last_buy_price}")
 
                 # Ponemos la orden de venta
-                if STOP_LOSS:
-                    place_oco_sell(buy_quantity, state.last_buy_price, buy_order_id)
-                else:
-                    place_limit_sell(buy_quantity, state.last_buy_price, buy_order_id)
-                                
+                sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
+                sell_func(buy_quantity, state.last_buy_price, buy_order_id)
+                             
                 # Desbloqueamos para nuevas compras
                 state.is_position_active = False  
 
