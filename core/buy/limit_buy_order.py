@@ -53,7 +53,6 @@ def place_limit_buy(price):
         # -----------------------------------------------
         # 3) Place LIMIT-MAKER BUY ORDER
         # -----------------------------------------------
-
         log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
 
         response = client.rest_api.new_order(
