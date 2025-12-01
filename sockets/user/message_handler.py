@@ -1,4 +1,4 @@
-from bot_config import STOP_LOSS
+from config import STOP_LOSS
 from core.sell.oco_sell_order import place_oco_sell
 from core.sell.limit_sell_order import place_limit_sell
 from logs.logger_config import get_logger

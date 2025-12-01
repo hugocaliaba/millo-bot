@@ -1,6 +1,6 @@
 from core.shared.client import client
 from core.shared.orders import cancel_order
-from bot_config import TRADE_SYMBOL
+from config import TRADE_SYMBOL
 
 def cancel_all_open_orders():
     try:

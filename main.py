@@ -3,7 +3,7 @@ from sockets.trade.connect import connect_trade_socket
 from sockets.user.connect import connect_user_socket
 from health_checks.ensure_sell_orders import ensure_sell_orders
 from core.sell.cancel_orders.file import load_cancelled_orders_from_file
-from bot_config import HEALTH_CHECKS
+from config import HEALTH_CHECKS
 
 
 async def main():

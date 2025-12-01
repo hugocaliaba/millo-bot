@@ -1,4 +1,4 @@
-from bot_config import CANCELLED_ORDERS_FILE
+from config import CANCELLED_ORDERS_FILE
 import json
 import os
 from logs.logger_config import get_logger

@@ -1,5 +1,5 @@
 from decimal import Decimal
-from bot_config import SELL_MARGIN, STOP_LOSS
+from config import SELL_MARGIN, STOP_LOSS
 from core.sell.limit_sell_order import place_limit_sell
 from core.sell.oco_sell_order import place_oco_sell
 from core.sell.cancel_orders.file import save_cancelled_orders_to_file

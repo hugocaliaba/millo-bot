@@ -1,4 +1,4 @@
-from bot_config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
+from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
 from core.shared.client import client
 from core.sell.cancel_orders.slot_available import ensure_order_slot_available
 from utils.format.binance_format import get_filters, format_price, format_quantity

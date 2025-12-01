@@ -1,4 +1,4 @@
-from bot_config import TRADE_SYMBOL
+from config import TRADE_SYMBOL
 from sockets.shared.close_connection import close_connection
 from sockets.trade.message_handler import handle_book_ticker
 from core.shared.client import client

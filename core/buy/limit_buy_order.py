@@ -1,4 +1,4 @@
-from bot_config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
+from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from decimal import Decimal

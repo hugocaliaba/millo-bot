@@ -1,4 +1,4 @@
-from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
+from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
 import sockets.shared.state as state
 from core.buy.limit_buy_order import place_limit_buy
 from core.sell.cancel_orders.restore import restore_cancelled_sell_orders

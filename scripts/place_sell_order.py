@@ -1,6 +1,6 @@
  
 from core.shared.client import client
-from bot_config import TRADE_SYMBOL
+from config import TRADE_SYMBOL
 
 def place_sell_order():
     response = client.rest_api.new_order(

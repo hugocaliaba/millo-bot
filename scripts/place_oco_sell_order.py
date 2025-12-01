@@ -1,5 +1,5 @@
 from core.shared.client import client
-from bot_config import TRADE_SYMBOL
+from config import TRADE_SYMBOL
 
 quantity = '0.5',
 tp_price = '131.20'
