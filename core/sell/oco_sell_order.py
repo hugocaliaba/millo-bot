@@ -4,7 +4,7 @@ from utils.format.binance_format import get_filters, format_price, format_quanti
 from core.sell.cancel_orders.slot_available import ensure_order_slot_available
 from core.shared.balance import get_balance
 from decimal import Decimal
-from logger_config import get_logger
+from logs.logger_config import get_logger
 
 log = get_logger()
 

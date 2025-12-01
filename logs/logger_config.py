@@ -6,12 +6,12 @@ import os
 LOG_DIR = "logs"
 os.makedirs(LOG_DIR, exist_ok=True)
 
-LOG_FILE_PATH = os.path.join(LOG_DIR, "trade_bot.log")
+LOG_FILE_PATH = os.path.join(LOG_DIR, "logs.log")
 
 COLOR_CIAN = '\033[96m'
 COLOR_FIN = '\033[0m'
 
-def get_logger(name: str = "trade_bot"):
+def get_logger(name: str = "logs"):
     """
     Returns a reusable logger instance.
     All modules can import and use this.

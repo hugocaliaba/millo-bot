@@ -1,6 +1,6 @@
 from core.shared.client import client
 from decimal import Decimal
-from logger_config import get_logger
+from logs.logger_config import get_logger
 
 log = get_logger()
 

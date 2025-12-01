@@ -1,7 +1,7 @@
 from bot_config import CANCELLED_ORDERS_FILE
 import json
 import os
-from logger_config import get_logger
+from logs.logger_config import get_logger
 from decimal import Decimal
 
 log = get_logger()

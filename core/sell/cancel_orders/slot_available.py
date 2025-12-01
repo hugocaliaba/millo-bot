@@ -1,6 +1,6 @@
 from core.shared.client import client
 from bot_config import TRADE_SYMBOL
-from logger_config import get_logger
+from logs.logger_config import get_logger
 from core.shared.price import get_price
 from core.shared.orders import cancel_order, get_max_open_orders
 import core.sell.cancel_orders.state as state

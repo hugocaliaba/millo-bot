@@ -1,7 +1,7 @@
 from core.shared.orders import get_last_orders 
 import asyncio
 from bot_config import TRADE_SYMBOL
-from logger_config import get_logger
+from logs.logger_config import get_logger
 
 log = get_logger()
 

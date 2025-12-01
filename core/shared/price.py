@@ -1,6 +1,5 @@
 from bot_config import TRADE_SYMBOL
-from logger_config import get_logger
-import asyncio
+from logs.logger_config import get_logger
 from core.shared.client import client
 
 log = get_logger()

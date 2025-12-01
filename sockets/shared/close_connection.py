@@ -1,4 +1,4 @@
-from logger_config import get_logger
+from logs.logger_config import get_logger
 
 log = get_logger()
 

@@ -1,5 +1,5 @@
 from decimal import Decimal
-from logger_config import get_logger
+from logs.logger_config import get_logger
 from core.shared.client import client  # Your new Spot client instance
 
 log = get_logger()

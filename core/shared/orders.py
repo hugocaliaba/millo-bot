@@ -1,5 +1,5 @@
 from bot_config import TRADE_SYMBOL
-from logger_config import get_logger
+from logs.logger_config import get_logger
 from core.shared.client import client
 import time
 

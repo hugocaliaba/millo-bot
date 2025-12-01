@@ -1,7 +1,7 @@
 from sockets.user.message_handler import handle_user_stream
 from sockets.shared.close_connection import close_connection
 from core.shared.client import client
-from logger_config import get_logger
+from logs.logger_config import get_logger
 import asyncio
 import random
 
