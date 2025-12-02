@@ -43,7 +43,7 @@ PRICE_CHANGE_THRESHOLD = 0.2
 
 # Enable or disable the stop-loss mechanism.
 # If True → a protective stop-loss order will be placed after each buy.
-STOP_LOSS = True  
+STOP_LOSS = False  
 
 # The percentage drop from the buy price that triggers the stop-loss.
 # Example: Buy at 100 USDT, STOP_LOSS_PERCENT = 25 → stop triggers at 75 USDT.
@@ -60,9 +60,10 @@ SL_LIMIT_OFFSET = 0.5
 # TIMEOUT SETTINGS
 # ==============================
 
-# Maximum time (in milliseconds) the bot waits for a BUY NEW to be FILLED.
-# If exceeded, the bot cancels the BUY NEW order.
-TIMEOUT_EN_MILISEGUNDOS = 0.75 * 60 * 1000
+# Maximum time (in seconds) to wait for a buy order to complete.
+MAX_WAIT_SECONDS = 45
+# Time interval (in seconds) between each status check of the order
+POLL_INTERVAL_SECONDS = 3  
 
 
 # ==============================

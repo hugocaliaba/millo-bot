@@ -12,13 +12,12 @@ async def main():
 
     # Start trade and user sockets
     trade_task = asyncio.create_task(connect_trade_socket())
-    user_task = asyncio.create_task(connect_user_socket())
 
-    tasks = [trade_task, user_task]
+    tasks = [trade_task]
 
     # Start health check tasks only if enabled
     if HEALTH_CHECKS:
-        health_task = asyncio.create_task(ensure_sell_orders(trade_task, user_task))
+        health_task = asyncio.create_task(ensure_sell_orders(trade_task))
         tasks.append(health_task)
 
     await asyncio.gather(*tasks)

@@ -6,9 +6,9 @@ def place_sell_order():
     response = client.rest_api.new_order(
         symbol=TRADE_SYMBOL,
         side="SELL",
-        type="LIMIT_MAKER",
-        quantity="0.5",
-        price="145",
+        type="MARKET",
+        quantity="10",
+        # price="145",
         new_client_order_id='script_generated'
     )
     order = response.data()

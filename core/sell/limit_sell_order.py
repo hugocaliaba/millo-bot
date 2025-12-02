@@ -37,7 +37,7 @@ def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # to free up a slot for the new order.
         ensure_order_slot_available(REQUIRED_SLOTS)
 
-        log.info(f"[REQUEST TO API] PLACING SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
+        log.info(f"[REQUEST TO API] PLACING LIMIT SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
 
         # PLACE LIMIT MAKER SELL ORDER
         response = client.rest_api.new_order(

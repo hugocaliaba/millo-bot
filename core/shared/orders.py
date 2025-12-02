@@ -73,3 +73,16 @@ def get_last_orders(symbol, minutes=5, limit=1000):
 
     except Exception as e:
         log.error(f"[get_last_orders] Unexpected error: {e}")
+
+
+def get_order(order_id):
+    try:
+        response = client.rest_api.get_order(
+            symbol=TRADE_SYMBOL,
+            order_id=order_id
+        )
+        data = response.data()
+        return data
+
+    except Exception as e:
+        log.error(f"[get_order] Unexpected error: {e}")
