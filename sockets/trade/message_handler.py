@@ -57,10 +57,14 @@ async def handle_book_ticker(data):
             
             buy_order_id = state.last_order_info.order_id
             state.last_order_info = await wait_for_order_completion(buy_order_id)
-            process_last_buy_order()
 
-            # Desbloqueamos para nuevas compras
-            state.is_position_active = False
+            # Si last_order_info es None aqui significa que hubo un error para obtener los datos actualizados de la orden. 
+            # Entonces desbloqueamos para que pueda volver a intentar poner otra.
+            if state.last_order_info == None:
+                state.is_position_active = False
+                return
+            
+            process_last_buy_order()
             
         else:
             # Mensaje de estado mientras esperamos una oportunidad
@@ -81,6 +85,12 @@ async def wait_for_order_completion(order_id):
 
     while waited < MAX_WAIT_SECONDS:
         order_data = get_order(order_id=order_id)
+
+        if order_data is None:
+            log.error(f"[wait_for_order_completion] Order {order_id} could not be fetched. Retrying...")
+            await asyncio.sleep(POLL_INTERVAL_SECONDS)
+            waited += POLL_INTERVAL_SECONDS
+            continue
         
         if order_data.status in ('FILLED', 'REJECTED', 'EXPIRED', 'CANCELED'):
             log.info(
@@ -96,42 +106,52 @@ async def wait_for_order_completion(order_id):
 
 
 def process_last_buy_order():
-    status = state.last_order_info.status
-    order_id = state.last_order_info.order_id
+    try:
+        status = state.last_order_info.status
+        order_id = state.last_order_info.order_id
 
-    def update_last_buy_price(price):
-        state.last_buy_price = price
-        log.info(f"Last buy price updated to: {state.last_buy_price}")
+        def update_last_buy_price(price):
+            state.last_buy_price = price
+            log.info(f"Last buy price updated to: {state.last_buy_price}")
 
-    def execute_sell(quantity, price, order_id):
-        sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
-        sell_func(quantity, price, order_id)
+        def execute_sell(quantity, price, order_id):
+            sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
+            sell_func(quantity, price, order_id)
 
-    if status == 'FILLED':
-        buy_quantity = Decimal(state.last_order_info.executed_qty)
-        buy_price = Decimal(state.last_order_info.price)
+        if status == 'FILLED':
+            buy_quantity = Decimal(state.last_order_info.executed_qty)
+            buy_price = Decimal(state.last_order_info.price)
 
-        update_last_buy_price(buy_price)
-        execute_sell(buy_quantity, buy_price, order_id)
+            update_last_buy_price(buy_price)
+            execute_sell(buy_quantity, buy_price, order_id)
 
-    elif status == 'PARTIALLY_FILLED':
-        log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
-        cancel_response = cancel_order(order_id)
+        elif status == 'PARTIALLY_FILLED':
+            log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
+            cancel_response = cancel_order(order_id)
 
-        final_executed_qty = Decimal(cancel_response.executed_qty)
-        buy_price = Decimal(cancel_response.price)
-        buy_order_id = cancel_response.order_id
+            final_executed_qty = Decimal(cancel_response.executed_qty)
+            buy_price = Decimal(cancel_response.price)
+            buy_order_id = cancel_response.order_id
 
-        update_last_buy_price(buy_price)
-        log.warning(f"Final quantity bought (after cancel): {final_executed_qty} {BASE_ASSET} (requested: {cancel_response.orig_qty})")
+            update_last_buy_price(buy_price)
+            log.warning(f"Final quantity bought (after cancel): {final_executed_qty} {BASE_ASSET} (requested: {cancel_response.orig_qty})")
 
-        if final_executed_qty > 0:
-            log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
-            execute_sell(final_executed_qty, buy_price, buy_order_id)
+            if final_executed_qty > 0:
+                log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
+                execute_sell(final_executed_qty, buy_price, buy_order_id)
 
-    elif status == 'NEW':
-        log.warning(f"Buy order {order_id} taking too long to fill. Canceling.")
-        cancel_order(order_id)
+        elif status == 'NEW':
+            log.warning(f"Buy order {order_id} taking too long to fill. Canceling.")
+            cancel_order(order_id)
+
+    except Exception as e:
+        log.error(f"[process_last_buy_order] Unexpected error: {e}")
+
+    finally:
+        # Desbloqueamos para nuevas compras
+        state.is_position_active = False 
+
+
 
 
 

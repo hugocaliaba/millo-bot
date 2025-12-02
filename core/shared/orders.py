@@ -86,3 +86,4 @@ def get_order(order_id):
 
     except Exception as e:
         log.error(f"[get_order] Unexpected error: {e}")
+        return None
