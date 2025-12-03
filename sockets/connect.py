@@ -1,6 +1,5 @@
 from config import TRADE_SYMBOL
-from sockets.shared.close_connection import close_connection
-from sockets.trade.message_handler import handle_book_ticker
+from sockets.message_handler import handle_book_ticker
 from core.shared.client import client
 from logs.logger_config import get_logger
 import asyncio
@@ -47,3 +46,14 @@ async def connect_trade_socket():
 
         finally:
             await close_connection(connection)
+            
+
+# Close socket connection if it exists
+async def close_connection(connection):
+    if connection:
+        try:
+            await connection.close_connection(close_session=True)
+        except Exception as e:
+             log.warning(f"Error closing connection: {e}")
+    else: 
+        log.info(f"No connection to close.")

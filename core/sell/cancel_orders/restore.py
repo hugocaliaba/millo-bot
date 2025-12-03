@@ -12,8 +12,7 @@ log = get_logger()
 def restore_cancelled_sell_orders(current_price: Decimal):
     """
     Revisa si alguna orden SELL cancelada debe recolocarse porque el precio
-    actual del mercado está suficientemente cerca de su precio original
-    usando SELL_MARGIN como diferencia máxima en USDT.
+    actual del mercado está suficientemente cerca de su precio original.    
     """
 
     if not state.cancelled_sell_orders:

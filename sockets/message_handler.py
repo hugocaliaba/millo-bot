@@ -1,5 +1,4 @@
 from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
-import sockets.shared.state as state
 from core.buy.limit_buy_order import place_limit_buy
 from core.sell.oco_sell_order import place_oco_sell
 from core.sell.limit_sell_order import place_limit_sell
@@ -11,11 +10,17 @@ import asyncio
 
 log = get_logger()
 
+is_position_active = False  # True si hemos comprado y estamos esperando la venta.
+last_buy_price = None   # Precio de la ultima compra.
+last_buy_order_info = None  # La informacion de la ultima orden de compra que pusimos (BUY NEW).
+
 
 async def handle_book_ticker(data):
     """
     Handle incoming book ticker data.
     """
+    global is_position_active, last_buy_price, last_buy_order_info
+
     try:
         if not data or not hasattr(data, 'b') or not hasattr(data, 'a'):
             log.info(f"[TRADE SOCKET] Invalid message received: {data}")
@@ -26,42 +31,44 @@ async def handle_book_ticker(data):
         current_price = (bid + ask) / 2
         log.info(f"Current Market Price: {current_price:.2f}")
 
-        # Chequeamos si podemos recolocar alguna de las ordenes de venta que cancelamos 
-        # por exceder el limite de ordenes abiertas de Binance.
+        # Recolocamos ordenes de venta que cancelamos por exceder el limite de ordenes abiertas de Binance.
         restore_cancelled_sell_orders(current_price)
 
         # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
-        if state.is_position_active:
+        if is_position_active:
             log.info(f"{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
             return
 
         # ------- Lógica de Compra ---------- #
 
-        is_first_buy = state.last_buy_price is None # Es la primera compra de todas.
-        price_moved_enough = False # El precio se ha movido lo suficiente (hacia arriba o abajo).
+        is_first_buy = last_buy_price is None
+        price_moved_enough = False
         
-        if state.last_buy_price is not None:
-            price_moved_enough = abs(current_price - state.last_buy_price) >= Decimal(str(PRICE_CHANGE_THRESHOLD)) # Calculamos si el precio se movio lo suficiente.
+        if last_buy_price is not None:
+            # Calculamos si el precio se movio lo suficiente (para arriba o para abajo).
+            price_moved_enough = abs(current_price - last_buy_price) >= Decimal(str(PRICE_CHANGE_THRESHOLD)) 
 
         # Si es la primera compra o el precio se movió lo suficiente, compramos. 
         if is_first_buy or price_moved_enough:
             log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")                    
-            state.is_position_active = True # Bloqueamos cualquier otra compra.
-            state.last_order_info = place_limit_buy(current_price) # Lanzamos la tarea para comprar
+            is_position_active = True # Bloqueamos cualquier otra compra.
+            last_buy_order_info = place_limit_buy(current_price) # Lanzamos la tarea para comprar
 
             # Si last_order_info es None significa que la orden de compra no se coloco. 
-            # Entonces desbloqueamos para que pueda volver a intentar poner otra.
-            if state.last_order_info == None:
-                state.is_position_active = False
+            # Desbloqueamos para que pueda volver a intentar poner otra.
+            if last_buy_order_info == None:
+                is_position_active = False
                 return
             
-            buy_order_id = state.last_order_info.order_id
-            state.last_order_info = await wait_for_order_completion(buy_order_id)
+            buy_order_id = last_buy_order_info.order_id
+            await asyncio.sleep(2) # Wait so the order we will monitor exists.
+            last_buy_order_info = await wait_for_order_completion(buy_order_id)
 
-            # Si last_order_info es None aqui significa que hubo un error para obtener los datos actualizados de la orden. 
-            # Entonces desbloqueamos para que pueda volver a intentar poner otra.
-            if state.last_order_info == None:
-                state.is_position_active = False
+            # Si last_order_info es None aqui, significa no pudimos obtener los datos actualizados de la orden.
+            # Por las dudas, cancelamos la orden (si existe) y desbloqueamos para pueda volver a intentar poner otra.
+            if last_buy_order_info == None:
+                cancel_order(buy_order_id)
+                is_position_active = False
                 return
             
             process_last_buy_order()
@@ -70,7 +77,7 @@ async def handle_book_ticker(data):
             # Mensaje de estado mientras esperamos una oportunidad
             log.info(
                 f"{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
-                f"from last buy price: {float(state.last_buy_price):.2f}{COLOR_FIN}"
+                f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
             )
 
     except Exception as e:
@@ -106,21 +113,24 @@ async def wait_for_order_completion(order_id):
 
 
 def process_last_buy_order():
+    global is_position_active, last_buy_order_info
+
     try:
-        status = state.last_order_info.status
-        order_id = state.last_order_info.order_id
+        status = last_buy_order_info.status
+        order_id = last_buy_order_info.order_id
 
         def update_last_buy_price(price):
-            state.last_buy_price = price
-            log.info(f"Last buy price updated to: {state.last_buy_price}")
+            global last_buy_price
+            last_buy_price = price
+            log.info(f"Last buy price updated to: {last_buy_price}")
 
         def execute_sell(quantity, price, order_id):
             sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
             sell_func(quantity, price, order_id)
 
         if status == 'FILLED':
-            buy_quantity = Decimal(state.last_order_info.executed_qty)
-            buy_price = Decimal(state.last_order_info.price)
+            buy_quantity = Decimal(last_buy_order_info.executed_qty)
+            buy_price = Decimal(last_buy_order_info.price)
 
             update_last_buy_price(buy_price)
             execute_sell(buy_quantity, buy_price, order_id)
@@ -149,7 +159,7 @@ def process_last_buy_order():
 
     finally:
         # Desbloqueamos para nuevas compras
-        state.is_position_active = False 
+        is_position_active = False 
 
 
 
