@@ -1,29 +1,23 @@
-from bot_config import TRADE_SYMBOL
-from logger_config import get_logger
-import asyncio
+from config import TRADE_SYMBOL
+from logs.logger_config import get_logger
+from core.shared.client import client
 
 log = get_logger()
 
 
-async def get_price(client, retries=3, delay=1):
-    for attempt in range(1, retries + 1):
-        try:
-            log.info(f"[get_price] Attempt {attempt}/{retries}...")
+def get_price():
+    try:
+        response = client.rest_api.ticker_price(symbol=TRADE_SYMBOL)
+        ticker_wrapper = response.data() 
+        ticker = ticker_wrapper.actual_instance
 
-            ticker = await client.get_symbol_ticker(symbol=TRADE_SYMBOL)
+        if not ticker or not hasattr(ticker, "price"):
+            log.error("[get_price] Error: API returned empty or null price.")
+            return None
 
-            if not ticker or ticker.get("price") is None:
-                log.error("[get_price] Error: API returned empty or null price.")
-                raise ValueError("Price is None")
+        return float(ticker.price)
 
-            return float(ticker["price"])
+    except Exception as e:
+        log.error(f"[get_price] Error: {e}")
+        return None
 
-        except Exception as e:
-            log.error(f"[get_price] Error: {e}")
-
-            if attempt < retries:
-                log.warning(f"[get_price] Retrying in {delay}s...")
-                await asyncio.sleep(delay)
-            else:
-                log.error("[get_price] Max retries reached. Failed to fetch price.")
-                return None

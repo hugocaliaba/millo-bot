@@ -1,19 +1,22 @@
-from binance.exceptions import BinanceAPIException
-from logger_config import get_logger
+from decimal import Decimal
+from logs.logger_config import get_logger
+from core.shared.client import client  # Your new Spot client instance
 
 log = get_logger()
 
+def get_balance(asset: str) -> Decimal | None:
+    try:
+        response = client.rest_api.get_account()
+        account_info = response.data()  # This is already an object
 
-# Get balance for the specified asset
-async def get_balance(client, asset):
-        try:
-            balance = float((await client.get_asset_balance(asset=asset))["free"])
-            return balance
-        
-        except BinanceAPIException as e:
-            log.error(f"[get_balance] Error. Binance API error: {e}")
-            return None
+        # Access balances attribute directly
+        for b in account_info.balances:  # <- not account_info.get("balances")
+            if b.asset == asset:          # <- b.asset instead of b["asset"]
+                return Decimal(b.free)    # <- b.free instead of b["free"]
 
-        except Exception as e:
-            log.error(f"[get_balance] Error. Unexpected error: {e}")
-            return None
+        log.warning(f"[get_balance] Asset {asset} not found in account.")
+        return None
+
+    except Exception as e:
+        log.error(f"[get_balance] Unexpected error: {e}")
+        return None

@@ -1,185 +1,31 @@
-from bot_config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, TIMEOUT_EN_MILISEGUNDOS
-from core.buy_orders.limit_buy_order import place_limit_buy
-from core.sell_orders.limit_sell_order import place_limit_sell
 import asyncio
-from binance import AsyncClient, BinanceSocketManager
-from bot_config import get_async_client
-from bot_config import TRADE_SYMBOL
-from core.shared.orders import cancel_order
-from bot_config import SELL_MARGIN
-import time
-from decimal import Decimal
-from logger_config import get_logger
+from sockets.connect import connect_trade_socket
+from health_checks.ensure_sell_orders import ensure_sell_orders
+from core.sell.cancel_orders.file import load_cancelled_orders_from_file
+from config import HEALTH_CHECKS
 
 
-log = get_logger()
-
-COLOR_CIAN = '\033[96m'
-COLOR_FIN = '\033[0m' 
-
-# Variables globales
-is_position_active = False  # True si hemos comprado y estamos esperando la venta.
-last_buy_price = None       # Precio de la ultima compra.
-last_order_info = None      # La informacion de la ultima orden de compra que pusimos (BUY NEW).
-
-
-# --- Socket 1: Escuchar el precio en vivo
-async def listen_to_trades(client: AsyncClient):
-
-    global is_position_active
-    global last_buy_price
-    global last_order_info
-
-    bsm = BinanceSocketManager(client)
-    socket = bsm.trade_socket(TRADE_SYMBOL)
-
-    log.info("[TRADE SOCKET] Escuchando precio en tiempo real...")
-
-    async with socket as stream:
-        while True:
-            try:  
-                msg = await stream.recv()
-
-                if not msg or 'p' not in msg:
-                    log.info(f"[TRADE SOCKET] Mensaje inválido recibido: {msg}")
-                    continue
-
-                current_price = Decimal(msg['p'])
-                log.info(f'[TRADE SOCKET] Current market price: {float(current_price):.2f}')
-
-                # Si ya tenemos una BUY NEW, no hacemos NADA más.
-                if is_position_active:
-
-                    order_id = last_order_info.get('orderId')
-                    tiempo_de_la_orden = last_order_info.get('transactTime')
-                    tiempo_actual = int(time.time() * 1000)
-
-                    if tiempo_de_la_orden + TIMEOUT_EN_MILISEGUNDOS < tiempo_actual: # Tiempo maximo de espera para confirmacion de compra
-                        
-                        log.warning(f"[TRADE SOCKET] We will attempt to cancel buy order {order_id} because it's taking too long to FILL")
-                        await cancel_order(client, order_id=order_id)
-                        is_position_active = False
-                        last_buy_price = None
-                        
-                        continue
-
-                    log.info(f"{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
-                    
-                    continue # Ignoramos la siguiente logica de compra.
-
-                # ------- Lógica de Compra ---------- #
-
-                is_first_buy = last_buy_price is None # Es la primera compra de todas.
-                price_moved_enough = False # El precio se ha movido lo suficiente (hacia arriba o abajo).
-                
-                if last_buy_price is not None:
-                    price_moved_enough = abs(current_price - last_buy_price) >= Decimal(str(PRICE_CHANGE_THRESHOLD)) # Calculamos si el precio se movio lo suficiente.
-
-                # Si es la primera compra o el precio se movió lo suficiente, compramos. 
-                if is_first_buy or price_moved_enough:
-                    
-                    log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")                    
-                    is_position_active = True # Bloqueamos cualquier otra compra.
-                    last_order_info =  await asyncio.create_task(place_limit_buy(client, current_price)) # Lanzamos la tarea para comprar
-
-                    # Si last_order_info es None significa que la orden de compra no se coloco. 
-                    # Entonces desbloqueamos para que pueda volver a intentar poner otra.
-                    if last_order_info == None:
-                        is_position_active = False
-
-                else:
-                    # Mensaje de estado mientras esperamos una oportunidad
-                    log.info(
-                        f"{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
-                        f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
-                    )
-
-            except Exception as e:
-                log.error(f"Error en listen_to_trades: {e}")
-                await asyncio.sleep(5) 
-
-
-# --- Socket 2: Escuchar actualizaciones de la cuenta (balance, órdenes)
-async def listen_to_user_updates(client: AsyncClient):
-        
-        global is_position_active
-        global last_buy_price
-
-        bsm = BinanceSocketManager(client)
-        socket = bsm.user_socket()  
-
-        log.info("-> Escuchando eventos de la cuenta de usuario...")
-        
-        async with socket as stream:
-            while True:
-                try:
-                    msg = await stream.recv()
-                    
-                    # Reaccionamos solo a los reportes de ejecución de órdenes
-                    if not msg or msg.get('e') != 'executionReport':
-                        continue
-
-                    order_status = msg.get('X') 
-                    side = msg.get('S')
-                    buy_order_id = msg.get('i', 'N/A')
-
-                    # Lógica para cuando se LLENA una orden de COMPRA
-                    if order_status == 'FILLED' and side == 'BUY':
-
-                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY FILLED")
-                       
-                        # Extraemos los datos de ESTA orden de compra
-                        buy_price = msg.get('L')
-                        buy_quantity = msg.get('z')
-
-                        if (buy_price and buy_quantity):
-                    
-                            # Actualizamos last_buy_price con el precio de la compra completada
-                            last_buy_price = Decimal(buy_price)
-                            log.info(f"[USER SOCKET] Last buy price updated to: {last_buy_price}")
-                            
-                            # Ponemos la orden de venta
-                            await place_limit_sell(client, buy_quantity, last_buy_price, buy_order_id)
-                            
-                            # Desbloqueamos para nuevas compras
-                            is_position_active = False  
-                        
-                    # Lógica para cuando se CREA una orden de COMPRA
-                    elif order_status == 'NEW' and side == 'BUY':
-                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): BUY NEW")
-
-                    # Lógica para cuando se LLENA una orden de VENTA
-                    elif order_status == 'FILLED' and side == 'SELL':
-                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL FILLED")
-
-                    # Lógica para cuando se CREA una orden de VENTA
-                    elif order_status == 'NEW' and side == 'SELL':
-                        log.info(f"[USER SOCKET] ACTUALIZACIÓN DE ORDEN RECIBIDA (ID: {msg.get('i', 'N/A')}): SELL NEW")
-                                        
-                except Exception as e:
-                    log.error(f"Error en listen_to_user_updates: {e}")
-                    await asyncio.sleep(5)
-
-
-# Funcion princial. Lanza los 2 sockets en paralelo.
 async def main():
-        client = await get_async_client()
+    # Load cancelled sell orders in memory (RAM)
+    load_cancelled_orders_from_file()
 
-        await asyncio.gather(
-            listen_to_trades(client),
-            listen_to_user_updates(client)
-        )
+    # Start trade and user sockets
+    trade_task = asyncio.create_task(connect_trade_socket())
 
-        # Esta línea solo se ejecutará si las tareas de arriba terminan (en este caso, nunca)
-        await client.close_connection()
+    tasks = [trade_task]
+
+    # Start health check tasks only if enabled
+    if HEALTH_CHECKS:
+        health_task = asyncio.create_task(ensure_sell_orders(trade_task))
+        tasks.append(health_task)
+
+    await asyncio.gather(*tasks)
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(main())
+    asyncio.run(main())
 
-    except KeyboardInterrupt:
-        log.error("Conexión cerrada.")
 
-    except Exception as e:
-        log.error(f"Ocurrió un error inesperado: {e}")
+
+
+
