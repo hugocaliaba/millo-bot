@@ -1,11 +1,16 @@
-import asyncio
 from sockets.connect import connect_trade_socket
 from health_checks.ensure_sell_orders import ensure_sell_orders
 from core.sell.cancel_orders.file import load_cancelled_orders_from_file
+from persistence.database import engine, Base
 from config import HEALTH_CHECKS
+import asyncio
 
 
 async def main():
+
+    # Create database tables (if they don't exist)
+    Base.metadata.create_all(bind=engine)
+
     # Load cancelled sell orders in memory (RAM)
     load_cancelled_orders_from_file()
 
