@@ -42,3 +42,24 @@ En Windows:
 ```powershell
 .\venv\Scripts\python.exe main.py
 ```
+
+# Docker:
+
+## Levantar los contenedores (app + db)
+
+```bash
+docker compose up --build
+```
+
+## Levantar los contenedores detached (app + db)
+
+```bash
+docker compose up --build -d
+```
+
+## Eliminar contenedores y limpiar la bd
+
+```bash
+docker compose down -v
+```
+Cuidado: esto elimina toda la bd y sus datos.
