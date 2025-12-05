@@ -1,6 +1,7 @@
 from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from utils.format.binance_format import get_filters, format_price, format_quantity
+from core.shared.slot_available import ensure_order_slot_available
 from decimal import Decimal
 from logs.logger_config import get_logger
 from core.shared.client import client
@@ -8,9 +9,10 @@ from core.shared.client import client
 log = get_logger()
 
 INITIAL_BALANCE = None
+REQUIRED_SLOTS = 1
 
 
-def place_limit_buy(price):
+async def place_limit_buy(price):
     try:
         quote_balance = get_balance(QUOTE_ASSET)
         base_balance = get_balance(BASE_ASSET)
@@ -51,10 +53,15 @@ def place_limit_buy(price):
         limit_price = format_price(raw_limit_price, tick_size)
 
         # -----------------------------------------------
-        # 3) Place LIMIT-MAKER BUY ORDER
+        # 3) Check available order slots
         # -----------------------------------------------
+        await ensure_order_slot_available(REQUIRED_SLOTS)
+
         log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
 
+        # -----------------------------------------------
+        # 4) Place limit-maker buy order
+        # -----------------------------------------------
         response = client.rest_api.new_order(
             symbol=TRADE_SYMBOL,
             side="BUY",

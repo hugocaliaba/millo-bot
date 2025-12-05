@@ -1,6 +1,6 @@
 from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
 from core.shared.client import client
-from core.sell.cancel_orders.slot_available import ensure_order_slot_available
+from core.shared.slot_available import ensure_order_slot_available
 from utils.format.binance_format import get_filters, format_price, format_quantity
 from core.shared.balance import get_balance
 from decimal import Decimal
@@ -12,7 +12,7 @@ REQUIRED_SLOTS = 1
 
 
 # Place a limit sell order
-def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
+async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
     try:
 
         base_balance = get_balance(BASE_ASSET)
@@ -35,7 +35,7 @@ def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # Ensure we do not exceed Binance's max open orders limit before placing a new sell order.
         # If the limit would be exceeded, cancel the existing sell order that is farthest from the current price
         # to free up a slot for the new order.
-        ensure_order_slot_available(REQUIRED_SLOTS)
+        await ensure_order_slot_available(REQUIRED_SLOTS)
 
         log.info(f"[REQUEST TO API] PLACING LIMIT SELL ORDER. Price: {formatted_price} Quantity: {formatted_quantity} ")
 
@@ -46,7 +46,7 @@ def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
             quantity=formatted_quantity,
             price=formatted_price,
-            new_client_order_id=buy_order_id
+            new_client_order_id=f"{buy_order_id}--TP"
         )
         order = response.data()
 
@@ -57,8 +57,11 @@ def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         quote_balance = get_balance(QUOTE_ASSET)
         log.info(f'Balance after placing sell order: {base_balance} {BASE_ASSET} {quote_balance} {QUOTE_ASSET}')
 
+        return order
+
     except Exception as e:
         log.error(f"[place_limit_sell] Error placing sell order for buy order {buy_order_id}: {e}")
+        return None
 
 
 

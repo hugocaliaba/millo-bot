@@ -1,7 +1,6 @@
 from decimal import Decimal
-from config import SELL_MARGIN, STOP_LOSS
-from core.sell.limit_sell_order import place_limit_sell
-from core.sell.oco_sell_order import place_oco_sell
+from config import SELL_MARGIN
+from core.sell.execute_sell import execute_sell
 from core.sell.cancel_orders.file import save_cancelled_orders_to_file
 from logs.logger_config import get_logger
 import core.sell.cancel_orders.state as state
@@ -9,7 +8,7 @@ import core.sell.cancel_orders.state as state
 log = get_logger()
 
 
-def restore_cancelled_sell_orders(current_price: Decimal):
+async def restore_cancelled_sell_orders(current_price: Decimal):
     """
     Revisa si alguna orden SELL cancelada debe recolocarse porque el precio
     actual del mercado está suficientemente cerca de su precio original.    
@@ -48,8 +47,7 @@ def restore_cancelled_sell_orders(current_price: Decimal):
                     f"{target_price}. Restoring cancelled sell order {order['orderId']}..."
                 )
 
-                sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
-                sell_func(
+                await execute_sell(
                     buy_quantity=order["quantity"],
                     last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
                     buy_order_id=order.get("original_buy_order_id")

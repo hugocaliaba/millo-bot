@@ -6,10 +6,24 @@ from core.shared.orders import cancel_order, get_max_open_orders
 import core.sell.cancel_orders.state as state
 from core.sell.cancel_orders.file import save_cancelled_orders_to_file
 from decimal import Decimal
+import asyncio
 
 log = get_logger()
 
-def ensure_order_slot_available(required_slots):
+
+async def ensure_order_slot_available(required_slots):
+    """
+    Ensure that enough open-order slots are available on Binance before placing new orders.
+
+    This function checks the user's current number of open orders and compares it against 
+    Binance’s maximum allowed open orders. If there is not a free slots for the new order,
+    it selects the SELL order priced farthest from the current market price and cancels it 
+    to free space.
+
+    Stores the cancelled order's details in the in-memory `state.cancelled_sell_orders`
+    object and saves them to file.
+    
+    """
     try:
         # --------------------------------------------------------
         # 1) Get current open orders
@@ -29,7 +43,6 @@ def ensure_order_slot_available(required_slots):
         # --------------------------------------------------------
         # 3) Check if there are enough free slots to place the order.
         # --------------------------------------------------------
-
         if current_open_count + required_slots <= max_open_orders:
             return  # Space available — no need to cancel anything
 
@@ -45,11 +58,11 @@ def ensure_order_slot_available(required_slots):
         current_price =  get_price()
 
         # --------------------------------------------------------
-        # 5) Extract SELL limit-like orders (OCO children included)
+        # 5) Extract SELL limit-like orders
         # --------------------------------------------------------
         open_sell_orders = [
             o for o in open_orders
-            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT")
+            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT", "STOP_LOSS_LIMIT")
         ]
 
         if not open_sell_orders:
@@ -65,35 +78,36 @@ def ensure_order_slot_available(required_slots):
         order_to_cancel = max(open_sell_orders, key=dist)
 
         log.info(
-            f"[ensure_order_slot_available] Cancelling SELL order {order_to_cancel.order_id}"
+            f"[ensure_order_slot_available] Cancelling {order_to_cancel.type} order {order_to_cancel.order_id}"
             f" priced at {order_to_cancel.price} (farthest from current price {current_price})."
-            f" If sell order was part of an OCO order, Binance will also auto-cancel it's associated STOP-LOSS order."
         )
 
         # --------------------------------------------------------
         # 7) Cancel the selected order
-        #     If OCO, Binance auto-cancels both children.
         # --------------------------------------------------------
-        cancel_order(order_to_cancel.order_id)
+        cancel_response = cancel_order(order_to_cancel.order_id)
 
         log.info(
-            f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} canceled."
-            f" If sell order was part of an OCO order, Binance should have also cancelled it's associated STOP-LOSS order."
+            f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} canceled in Binance."
             f" {required_slots} Slots freed."
         )
 
         # --------------------------------------------------------
-        # 8) Save cancellation to file
+        # 8) Add the cancelled order to the in-memory object
         # --------------------------------------------------------
         state.cancelled_sell_orders.append({
-            "orderId": order_to_cancel.order_id,
-            "price": Decimal(order_to_cancel.price),
-            "quantity": Decimal(order_to_cancel.orig_qty),
-            "original_buy_order_id": order_to_cancel.client_order_id
+            "orderId": cancel_response.order_id,
+            "price": Decimal(cancel_response.price),
+            "quantity": Decimal(cancel_response.orig_qty),
+            "type": cancel_response.type,
+            "original_buy_order_id": cancel_response.orig_client_order_id
         })
 
+        # TODO: if cancel is successful, change its state in the DB to "Not in Binance" (or similar).
         save_cancelled_orders_to_file()
+
         log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} saved to cancelled-orders file.")
+        await asyncio.sleep(2) # Wait so the order slot in Binance is effectively freed.
 
     except Exception as e:
         log.error(f"[ensure_order_slot_available] Unexpected error: {e}")

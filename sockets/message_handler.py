@@ -1,7 +1,6 @@
-from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
+from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
 from core.buy.limit_buy_order import place_limit_buy
-from core.sell.oco_sell_order import place_oco_sell
-from core.sell.limit_sell_order import place_limit_sell
+from core.sell.execute_sell import execute_sell
 from core.sell.cancel_orders.restore import restore_cancelled_sell_orders
 from core.shared.orders import cancel_order, get_order
 from logs.logger_config import get_logger, COLOR_CIAN, COLOR_FIN
@@ -32,7 +31,7 @@ async def handle_book_ticker(data):
         log.info(f"Current Market Price: {current_price:.2f}")
 
         # Recolocamos ordenes de venta que cancelamos por exceder el limite de ordenes abiertas de Binance.
-        restore_cancelled_sell_orders(current_price)
+        # restore_cancelled_sell_orders(current_price) # DISABLED UNTIL REFACTOR
 
         # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
         if is_position_active:
@@ -52,7 +51,7 @@ async def handle_book_ticker(data):
         if is_first_buy or price_moved_enough:
             log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")                    
             is_position_active = True # Bloqueamos cualquier otra compra.
-            last_buy_order_info = place_limit_buy(current_price) # Lanzamos la tarea para comprar
+            last_buy_order_info = await place_limit_buy(current_price) # Lanzamos la tarea para comprar
 
             # Si last_order_info es None significa que la orden de compra no se coloco. 
             # Desbloqueamos para que pueda volver a intentar poner otra.
@@ -71,7 +70,7 @@ async def handle_book_ticker(data):
                 is_position_active = False
                 return
             
-            process_last_buy_order()
+            await process_last_buy_order()
             
         else:
             # Mensaje de estado mientras esperamos una oportunidad
@@ -112,7 +111,7 @@ async def wait_for_order_completion(order_id):
     return order_data
 
 
-def process_last_buy_order():
+async def process_last_buy_order():
     global is_position_active, last_buy_order_info
 
     try:
@@ -124,16 +123,12 @@ def process_last_buy_order():
             last_buy_price = price
             log.info(f"Last buy price updated to: {last_buy_price}")
 
-        def execute_sell(quantity, price, order_id):
-            sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
-            sell_func(quantity, price, order_id)
-
         if status == 'FILLED':
             buy_quantity = Decimal(last_buy_order_info.executed_qty)
             buy_price = Decimal(last_buy_order_info.price)
 
             update_last_buy_price(buy_price)
-            execute_sell(buy_quantity, buy_price, order_id)
+            await execute_sell(buy_quantity, buy_price, order_id)
 
         elif status == 'PARTIALLY_FILLED':
             log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
@@ -148,7 +143,7 @@ def process_last_buy_order():
 
             if final_executed_qty > 0:
                 log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
-                execute_sell(final_executed_qty, buy_price, buy_order_id)
+                await execute_sell(final_executed_qty, buy_price, buy_order_id)
 
         elif status == 'NEW':
             log.warning(f"Buy order {order_id} taking too long to fill. Canceling.")
