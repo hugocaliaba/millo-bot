@@ -17,7 +17,14 @@ async def place_limit_buy(price):
         quote_balance = get_balance(QUOTE_ASSET)
         base_balance = get_balance(BASE_ASSET)
 
-        log.info(f'Starting buying process. Balance before buying: {quote_balance} {QUOTE_ASSET} and {base_balance} {BASE_ASSET}')
+        if quote_balance is None or base_balance is None:
+            log.error("[place_limit_buy] Error: Balance returned None. Skipping buy.")
+            return None
+
+        log.info(
+            f"Starting buying process. Balance before buying: "
+            f"{quote_balance} {QUOTE_ASSET} and {base_balance} {BASE_ASSET}"
+        )
 
         # -----------------------------------------------
         # 1) Determine quantity to buy
@@ -25,42 +32,61 @@ async def place_limit_buy(price):
         quantity_raw = get_quantity_raw(price)
 
         if quantity_raw is None or quantity_raw <= 0:
-            log.error("[place_limit_buy] Error: Invalid quantity to buy, skipping buy order.")
+            log.error("[place_limit_buy] Error: Invalid quantity to buy → skipping.")
             return None
 
-        # Get Binance filters
+        # -----------------------------------------------
+        # 2) Check if there is enough balance to buy
+        # -----------------------------------------------
+        required_quote = quantity_raw * Decimal(str(price))
+
+        if required_quote > Decimal(str(quote_balance)):
+            log.error(
+                f"[place_limit_buy] Error: Not enough balance to buy. "
+                f"Needed {required_quote}, available {quote_balance}. Skipping buy."
+            )
+            return None
+
+        # -----------------------------------------------
+        # 3) Get Binance filters
+        # -----------------------------------------------
         filters = get_filters(TRADE_SYMBOL)
+        if filters is None:
+            log.error("[place_limit_buy] Error: filters are None. Skipping buy.")
+            return None
+
         step_size = Decimal(filters["stepSize"])
         min_qty = Decimal(filters["minQty"])
 
         quantity = Decimal(format_quantity(quantity_raw, step_size))
 
         if quantity < min_qty:
-            log.error(f"[get_quantity_to_buy] Quantity {quantity} < minQty {min_qty}. Skipping")
+            log.error(
+                f"[place_limit_buy] Quantity {quantity} < minQty {min_qty}. Skipping."
+            )
             return None
-        
+
         # -----------------------------------------------
-        # 2) Determine price
+        # 4) Determine price
         # -----------------------------------------------
-        
         # Get best BID to place maker order
         response = client.rest_api.depth(symbol=TRADE_SYMBOL, limit=5)
         orderbook = response.data()
-        best_bid = float(orderbook.bids[0][0])
+        best_bid = Decimal(orderbook.bids[0][0])
+
         raw_limit_price = best_bid * 1  # Adjust multiplier if desired
-        
         tick_size = filters["tickSize"]
         limit_price = format_price(raw_limit_price, tick_size)
 
         # -----------------------------------------------
-        # 3) Check available order slots
+        # 5) Check available order slots
         # -----------------------------------------------
         await ensure_order_slot_available(REQUIRED_SLOTS)
 
-        log.info(f"[INTERNAL] PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
+        log.info(f"PLACING BUY ORDER. Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}")
 
         # -----------------------------------------------
-        # 4) Place limit-maker buy order
+        # 6) Place limit-maker buy order
         # -----------------------------------------------
         response = client.rest_api.new_order(
             symbol=TRADE_SYMBOL,
@@ -71,17 +97,20 @@ async def place_limit_buy(price):
         )
         order = response.data()
 
-        log.info(f"[REQUEST TO API] BUY ORDER {order.order_id} PLACED. User socket will confirm.")
+        log.info(f"BUY ORDER {order.order_id} PLACED.")
 
-        # Get balance again to see the changes after executing the buy order
+        # Show updated balances
         quote_balance = get_balance(QUOTE_ASSET)
         base_balance = get_balance(BASE_ASSET)
-        log.info(f'Balance after buying: {quote_balance} {QUOTE_ASSET} {base_balance} {BASE_ASSET}')
-        
+        log.info(
+            f"Balance after buying: {quote_balance} {QUOTE_ASSET} "
+            f"{base_balance} {BASE_ASSET}"
+        )
+
         return order
-    
+
     except Exception as e:
-        log.error(f"[place_limit_buy] Error. Unexpected error: {e}")
+        log.error(f"[place_limit_buy] Unexpected error: {e}")
         return None
     
 
@@ -91,6 +120,9 @@ def get_quantity_raw(price):
 
         # Obtener balance base
         balance_base = get_balance_base()
+        if balance_base is None:
+            log.error("[get_quantity_raw] ERROR: base balance is None. Skipping.")
+            return None
 
         # La cantidad del BASE_ASSET (e.g. USDT) que vamos a gastar
         base_asset_to_spend = balance_base / Decimal(str(TRADE_SIZE))
@@ -101,7 +133,7 @@ def get_quantity_raw(price):
         return quantity_raw
 
     except Exception as e:
-        log.error(f"[get_quantity_to_buy] Error: {e}")
+        log.error(f"[get_quantity_raw] Error: {e}")
         return None
 
 
