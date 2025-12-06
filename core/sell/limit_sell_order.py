@@ -22,7 +22,7 @@ def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
 
         # Calculate desired sell price
-        raw_sell_price = last_buy_price + Decimal(str(SELL_MARGIN))
+        raw_sell_price = last_buy_price * (Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100'))
 
         # Format quantity and price 
         filters = get_filters(TRADE_SYMBOL)

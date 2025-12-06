@@ -8,7 +8,7 @@ log = get_logger()
 def get_filters(symbol):
     """
     Retrieves Binance filters and returns consistent Decimals
-    for tickSize, stepSize, and minQty.
+    for tickSize, stepSize, minQty, and minNotional.
     """
     try:
         response = client.rest_api.exchange_info(symbol=symbol)
@@ -24,6 +24,7 @@ def get_filters(symbol):
         # Extract filters
         price_filter = None
         lot_size_filter = None
+        min_notional_filter = None
 
         for f in symbol_info.filters:
             inst = f.actual_instance
@@ -32,8 +33,10 @@ def get_filters(symbol):
                 price_filter = inst
             elif inst.filter_type == "LOT_SIZE":
                 lot_size_filter = inst
-
-        if not price_filter or not lot_size_filter:
+            elif inst.filter_type == "NOTIONAL":
+                min_notional_filter = inst
+        
+        if not price_filter or not lot_size_filter or not min_notional_filter:
             log.error(f"[get_filters] Missing filters for {symbol}")
             return None
 
@@ -41,11 +44,13 @@ def get_filters(symbol):
             "tickSize": Decimal(price_filter.tick_size),
             "stepSize": Decimal(lot_size_filter.step_size),
             "minQty":   Decimal(lot_size_filter.min_qty),
+            "minNotional": Decimal(min_notional_filter.min_notional),
         }
 
     except Exception as e:
         log.error(f"[get_filters] Unexpected error: {e}")
         return None
+
     
 
 def round_step(value, step):

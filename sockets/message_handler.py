@@ -45,8 +45,11 @@ async def handle_book_ticker(data):
         price_moved_enough = False
         
         if last_buy_price is not None:
-            # Calculamos si el precio se movio lo suficiente (para arriba o para abajo).
-            price_moved_enough = abs(current_price - last_buy_price) >= Decimal(str(PRICE_CHANGE_THRESHOLD)) 
+            # Calculamos el cambio porcentual
+            price_change = abs(current_price - last_buy_price) / last_buy_price * Decimal('100')
+            
+            # Verificamos si el cambio supera el umbral
+            price_moved_enough = price_change >= Decimal(str(PRICE_CHANGE_THRESHOLD))
 
         # Si es la primera compra o el precio se movió lo suficiente, compramos. 
         if is_first_buy or price_moved_enough:
@@ -76,8 +79,8 @@ async def handle_book_ticker(data):
         else:
             # Mensaje de estado mientras esperamos una oportunidad
             log.info(
-                f"{COLOR_CIAN}Waiting movement of: {PRICE_CHANGE_THRESHOLD} {BASE_ASSET} "
-                f"from last buy price: {float(last_buy_price):.2f}{COLOR_FIN}"
+                f"{COLOR_CIAN}Waiting for price to move {PRICE_CHANGE_THRESHOLD}% "
+                f"from last buy price: {float(last_buy_price):.2f} {BASE_ASSET}{COLOR_FIN}"
             )
 
     except Exception as e:
