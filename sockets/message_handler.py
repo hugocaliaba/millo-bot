@@ -215,10 +215,13 @@ async def safe_order_cancel(order_id):
                 f"[safe_cancel_order] Order {order_id} status is {order_data.status}. "
                 f"We will update last_buy_price and place the corresponding sell order."
             )
-            update_last_buy_price(order_data.price)
+            buy_quantity = Decimal(order_data.executed_qty)
+            buy_price = Decimal(order_data.price)
+
+            update_last_buy_price(buy_price)
             await place_limit_sell(
-                buy_quantity=order_data.executed_qty, 
-                last_buy_price=order_data.price, 
+                buy_quantity=buy_quantity, 
+                last_buy_price=buy_price, 
                 buy_order_id=order_data.order_id
             )
 
