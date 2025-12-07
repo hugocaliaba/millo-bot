@@ -9,7 +9,7 @@ import core.sell.cancel_orders.state as state
 log = get_logger()
 
 
-def restore_cancelled_sell_orders(current_price: Decimal):
+async def restore_cancelled_sell_orders(current_price: Decimal):
     """
     Checks if any cancelled SELL orders should be restored because the
     current market price is close enough to the original target price.
@@ -52,8 +52,7 @@ def restore_cancelled_sell_orders(current_price: Decimal):
                 # Adjust last_buy_price based on SELL_MARGIN percentage below target
                 adjusted_last_buy_price = target_price / (Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100'))
 
-                sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
-                sell_func(
+                await place_limit_sell(
                     buy_quantity=order["quantity"],
                     last_buy_price=adjusted_last_buy_price, 
                     buy_order_id=order.get("original_buy_order_id")
