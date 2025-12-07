@@ -2,16 +2,18 @@ from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
 from core.shared.client import client
 from core.sell.cancel_orders.slot_available import ensure_order_slot_available
 from utils.format.binance_format import get_filters, format_price, format_quantity
+from persistence.models import LimitSellOrder
+from persistence.repository import redis_save_order
 from core.shared.balance import get_balance
-from decimal import Decimal
 from logs.logger_config import get_logger
+from decimal import Decimal
 import asyncio
-
-log = get_logger()
 
 REQUIRED_SLOTS = 1
 MAX_RETRIES = 5
 INITIAL_DELAY_SECONDS = 2
+
+log = get_logger()
 
 
 async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
@@ -30,6 +32,7 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100')
         )
 
+        # Format price and quantity
         filters = get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
@@ -40,7 +43,10 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # Ensure we have slot to place order
         ensure_order_slot_available(REQUIRED_SLOTS)
 
-        # === API CALL WITH RETRY LOGIC===============================
+        # Generate our own ID for the order
+        client_order_id = f'TP--{buy_order_id}'
+
+        # === API CALL WITH RETRY LOGIC ===============================
         attempts = 0
         delay = INITIAL_DELAY_SECONDS
 
@@ -57,11 +63,12 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
                     type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
                     quantity=formatted_quantity,
                     price=formatted_price,
-                    new_client_order_id=buy_order_id
+                    new_client_order_id=client_order_id,
+                    new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                 )
 
-                order = response.data()
-                log.info(f"[REQUEST RESPONSE] SELL order placed successfully. ID: {order.order_id}")
+                response_data = response.data()
+                log.info(f"[REQUEST RESPONSE] SELL order placed successfully. ID: {response_data.order_id}")
                 break  # Successful, exit retry loop.
 
             except Exception as api_error:
@@ -81,6 +88,18 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
                 asyncio.sleep(delay)
                 delay *= 2  # exponential backoff
         # =======================================================================
+
+        # Save order in Redis
+        new_order = LimitSellOrder(
+            order_id=client_order_id,
+            binance_order_id=response_data.order_id,
+            symbol=response_data.symbol,
+            type=response_data.type,
+            price=response_data.price,
+            quantity=response_data.orig_qty
+        )
+
+        redis_save_order(new_order)
 
         # Check final balances after order
         base_balance = get_balance(BASE_ASSET)
