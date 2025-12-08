@@ -2,7 +2,7 @@ from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
 from core.shared.client import client
 from core.sell.cancel_orders.slot_available import ensure_order_slot_available
 from utils.format.binance_format import get_filters, format_price, format_quantity
-from persistence.models import LimitSellOrder
+from persistence.models import LimitMakerSellOrder
 from persistence.repository import redis_save_order
 from core.shared.balance import get_balance
 from logs.logger_config import get_logger
@@ -12,6 +12,7 @@ import asyncio
 REQUIRED_SLOTS = 1
 MAX_RETRIES = 5
 INITIAL_DELAY_SECONDS = 2
+REDIS_KEY = "orders:limit_maker_sell"
 
 log = get_logger()
 
@@ -74,23 +75,23 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
             except Exception as api_error:
                 attempts += 1
                 log.warning(
-                    f"[SELL RETRY] Failed to place sell order (Attempt {attempts}/{MAX_RETRIES}). "
+                    f"[place_limit_maker_sell] Failed to place sell order (Attempt {attempts}/{MAX_RETRIES}). "
                     f"Error: {api_error}"
                 )
 
                 if attempts >= MAX_RETRIES:
                     log.error(
-                        f"[SELL RETRY] All {MAX_RETRIES} attempts failed. "
+                        f"[place_limit_maker_sell] All {MAX_RETRIES} attempts failed. "
                         f"Unable to place sell order for buy order {buy_order_id}"
                     )
                     raise  # Re-raise final error
 
-                asyncio.sleep(delay)
+                await asyncio.sleep(delay)
                 delay *= 2  # exponential backoff
         # =======================================================================
 
         # Save order in Redis
-        new_order_obj = LimitSellOrder(
+        new_order_obj = LimitMakerSellOrder(
             order_id=client_order_id,
             binance_order_id=response_data.order_id,
             symbol=response_data.symbol,
@@ -99,7 +100,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
             quantity=response_data.orig_qty
         )
 
-        new_order = redis_save_order(new_order_obj)
+        new_order = redis_save_order(new_order_obj, REDIS_KEY)
 
         # Check final balances after order
         base_balance = get_balance(BASE_ASSET)

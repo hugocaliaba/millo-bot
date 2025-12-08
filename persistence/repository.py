@@ -1,17 +1,16 @@
 from persistence.redis_client import redis_client
-from .models import LimitSellOrder
+from .models import LimitMakerSellOrder, StopLimitSellOrder
 from dataclasses import asdict
 from logs.logger_config import get_logger
 
-LIMIT_SELL_ORDERS_KEY = "orders:limit_sell"
 log = get_logger()
 
 
-def redis_save_order(order: LimitSellOrder):
+def redis_save_order(order: LimitMakerSellOrder | StopLimitSellOrder, set_key: str):
     # Store order fields in Redis hash
     redis_client.hset(f"order:{order.order_id}", mapping=asdict(order))
     # Add to limit sell orders set
-    redis_client.sadd(LIMIT_SELL_ORDERS_KEY, order.order_id)
+    redis_client.sadd(set_key, order.order_id)
     log.info('[redis_save_order] Order successfully saved.')
     return order
 
