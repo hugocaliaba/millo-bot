@@ -16,7 +16,7 @@ INITIAL_DELAY_SECONDS = 2
 log = get_logger()
 
 
-async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
+async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
     try:
         base_balance = get_balance(BASE_ASSET)
         quote_balance = get_balance(QUOTE_ASSET)
@@ -90,7 +90,7 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # =======================================================================
 
         # Save order in Redis
-        new_order = LimitSellOrder(
+        new_order_obj = LimitSellOrder(
             order_id=client_order_id,
             binance_order_id=response_data.order_id,
             symbol=response_data.symbol,
@@ -99,7 +99,7 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             quantity=response_data.orig_qty
         )
 
-        redis_save_order(new_order)
+        new_order = redis_save_order(new_order_obj)
 
         # Check final balances after order
         base_balance = get_balance(BASE_ASSET)
@@ -110,8 +110,10 @@ async def place_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             f'{quote_balance} {QUOTE_ASSET}'
         )
 
+        return new_order
+
     except Exception as e:
-        log.error(f"[place_limit_sell] Error placing sell order for buy order {buy_order_id}: {e}")
+        log.error(f"[place_limit_maker_sell] Error placing sell order for buy order {buy_order_id}: {e}")
 
 
 

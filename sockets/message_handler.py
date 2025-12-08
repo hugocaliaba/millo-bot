@@ -1,7 +1,6 @@
 from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
 from core.buy.limit_buy_order import place_limit_buy
-from core.sell.oco_sell_order import place_oco_sell
-from core.sell.limit_sell_order import place_limit_sell
+from core.sell.execute_sell import execute_sell
 from core.sell.cancel_orders.restore import restore_cancelled_sell_orders
 from core.shared.orders import cancel_order, get_order
 from logs.logger_config import get_logger, COLOR_CIAN, COLOR_FIN
@@ -160,7 +159,7 @@ async def process_last_buy_order():
             buy_price = Decimal(last_buy_order_info.price)
 
             update_last_buy_price(buy_price)
-            await place_limit_sell(buy_quantity, buy_price, order_id)
+            await execute_sell(buy_quantity, buy_price, order_id)
 
         elif status == 'PARTIALLY_FILLED':
             log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
@@ -175,7 +174,7 @@ async def process_last_buy_order():
                 if final_executed_qty > 0:
                     update_last_buy_price(buy_price)
                     log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
-                    await place_limit_sell(
+                    await execute_sell(
                         buy_quantity=final_executed_qty, 
                         last_buy_price=buy_price, 
                         buy_order_id=cancel_response.order_id
@@ -216,7 +215,7 @@ async def safe_order_cancel(order_id):
                 f"We will update last_buy_price and place the corresponding sell order."
             )
             update_last_buy_price(order_data.price)
-            await place_limit_sell(
+            await execute_sell(
                 buy_quantity=order_data.executed_qty, 
                 last_buy_price=order_data.price, 
                 buy_order_id=order_data.order_id
@@ -235,7 +234,7 @@ async def safe_order_cancel(order_id):
             if final_executed_qty > 0:
                 update_last_buy_price(buy_price)
                 log.warning(f"[safe_cancel_order] We will sell the partially filled quantity: {final_executed_qty}")
-                await place_limit_sell(
+                await execute_sell(
                     buy_quantity=final_executed_qty, 
                     last_buy_price=buy_price, 
                     buy_order_id=order_data.order_id
