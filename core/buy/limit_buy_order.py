@@ -77,7 +77,20 @@ def place_limit_buy(price):
         limit_price = format_price(raw_limit_price, tick_size)
 
         # -----------------------------------------------
-        # 5) Send order to Binance
+        # 5) Min Notional filter check
+        # -----------------------------------------------
+        min_notional = Decimal(filters["minNotional"])
+        order_value = quantity * Decimal(str(limit_price))
+
+        if order_value < min_notional:
+            log.error(
+                f"[place_limit_buy] Order value {order_value} {QUOTE_ASSET} "
+                f"is less than minNotional {min_notional}. Skipping."
+            )
+            return None
+
+        # -----------------------------------------------
+        # 6) Send order to Binance
         # -----------------------------------------------
         log.info(
             f"PLACING BUY ORDER. "

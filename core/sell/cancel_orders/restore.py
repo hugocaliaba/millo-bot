@@ -9,10 +9,10 @@ import core.sell.cancel_orders.state as state
 log = get_logger()
 
 
-def restore_cancelled_sell_orders(current_price: Decimal):
+async def restore_cancelled_sell_orders(current_price: Decimal):
     """
-    Revisa si alguna orden SELL cancelada debe recolocarse porque el precio
-    actual del mercado está suficientemente cerca de su precio original.    
+    Checks if any cancelled SELL orders should be restored because the
+    current market price is close enough to the original target price.
     """
 
     if not state.cancelled_sell_orders:
@@ -21,7 +21,8 @@ def restore_cancelled_sell_orders(current_price: Decimal):
     for order in list(state.cancelled_sell_orders):
         try:
             target_price = order["price"]
-            diff = target_price - current_price
+            # Difference relative to target price in percentage
+            diff_percent = (target_price - current_price) / target_price * Decimal('100')
 
             # ─────────────────────────────────────────────────────────────
             # REPLACE CONDITIONS:
@@ -30,7 +31,7 @@ def restore_cancelled_sell_orders(current_price: Decimal):
             #       - Market reached or exceeded the sell price → replace
             #
             # 2. If current price < target price:
-            #       - Replace when price is approaching within SELL_MARGIN
+            #       - Replace when price is approaching within SELL_MARGIN percentage
             # ─────────────────────────────────────────────────────────────
 
             should_replace = False
@@ -38,8 +39,8 @@ def restore_cancelled_sell_orders(current_price: Decimal):
             if current_price >= target_price:
                 should_replace = True
 
-            elif diff <= Decimal(str(SELL_MARGIN)):
-                # Price is below target BUT close enough
+            elif diff_percent <= Decimal(str(SELL_MARGIN)):
+                # Price is below target BUT within SELL_MARGIN percentage
                 should_replace = True
 
             if should_replace:
@@ -48,13 +49,16 @@ def restore_cancelled_sell_orders(current_price: Decimal):
                     f"{target_price}. Restoring cancelled sell order {order['orderId']}..."
                 )
 
-                sell_func = place_oco_sell if STOP_LOSS else place_limit_sell
-                sell_func(
+                # Adjust last_buy_price based on SELL_MARGIN percentage below target
+                adjusted_last_buy_price = target_price / (Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100'))
+
+                await place_limit_sell(
                     buy_quantity=order["quantity"],
-                    last_buy_price=target_price - Decimal(str(SELL_MARGIN)),
+                    last_buy_price=adjusted_last_buy_price, 
                     buy_order_id=order.get("original_buy_order_id")
                 )
 
+                # Remove restored order from cancelled list
                 state.cancelled_sell_orders.remove(order)
                 save_cancelled_orders_to_file()
 
