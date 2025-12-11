@@ -1,8 +1,9 @@
-from config import TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, STOP_LOSS_PERCENT, SL_LIMIT_OFFSET
+from config import TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, STOP_LOSS_PERCENT, SL_LIMIT_OFFSET, REDIS_SL_KEY
 from core.shared.client import client
-from utils.format.binance_format import get_filters, format_price, format_quantity
+from utils.binance_format import get_filters, format_price, format_quantity
 from persistence.models import StopLimitSellOrder
 from persistence.repository import redis_save_order
+from utils.order_ids import build_sl_id
 # from core.shared.slot_available import ensure_order_slot_available
 from core.shared.balance import get_balance
 from decimal import Decimal
@@ -13,7 +14,6 @@ import asyncio
 REQUIRED_SLOTS = 1  # STOP_LIMIT creates 1 order
 MAX_RETRIES = 5
 INITIAL_DELAY_SECONDS = 2
-REDIS_KEY = "orders:stop_limit_sell"
 
 log = get_logger()
 
@@ -61,9 +61,6 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # ---------------------------------------------------------
         # await ensure_order_slot_available(REQUIRED_SLOTS)
 
-        # Generate our own ID for the order
-        client_order_id = f'SL--{buy_order_id}'
-
         # === API CALL WITH RETRY LOGIC ===============================
         attempts = 0
         delay = INITIAL_DELAY_SECONDS
@@ -86,7 +83,7 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
                     price=formatted_stop_limit_price, # The price of the actual limit sell order that gets placed once the stop_price is reached.
                     stop_price=formatted_stop_price, # The price at which the order activates and is placed on the order book.
                     time_in_force="GTC",
-                    new_client_order_id=client_order_id,
+                    new_client_order_id=build_sl_id(buy_order_id),
                     new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                 )
 
@@ -118,7 +115,7 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         # 6) Save order in Redis
         # ---------------------------------------------------------
         new_order_obj = StopLimitSellOrder(
-            order_id=client_order_id,
+            order_id=build_sl_id(buy_order_id),
             binance_order_id=response_data.order_id,
             symbol=response_data.symbol,
             type=response_data.type,
@@ -127,7 +124,7 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             quantity=response_data.orig_qty
         )
 
-        redis_save_order(new_order_obj, REDIS_KEY)
+        redis_save_order(new_order_obj, REDIS_SL_KEY)
    
         # ---------------------------------------------------------
         # 7) Log balances after placing order

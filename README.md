@@ -42,3 +42,22 @@ En Windows:
 ```powershell
 .\venv\Scripts\python.exe main.py
 ```
+
+# Docker:
+
+## Levantar los contenedores (app + redis)
+
+```bash
+docker compose up --build
+```
+## Levantar los contenedores detached (app + redis)
+
+```bash
+docker compose up --build -d
+```
+## Eliminar contenedores y limpiar redis
+
+```bash
+docker compose down -v
+```
+Cuidado: esto elimina todo redis y sus datos.

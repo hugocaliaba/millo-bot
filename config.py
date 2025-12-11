@@ -84,3 +84,6 @@ HEALTH_CHECKS = False
 # File where cancelled sell orders are saved.
 # This allows the bot to remember past cancelled orders after restarting.
 CANCELLED_ORDERS_FILE = "cancelled_sell_orders.json"
+
+REDIS_TP_KEY = "open_orders:limit_maker_sell" # Take profit orders
+REDIS_SL_KEY = "open_orders:stop_limit_sell" # Stop loss orders

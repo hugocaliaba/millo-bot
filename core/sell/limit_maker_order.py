@@ -1,7 +1,8 @@
-from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET
+from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY
 from core.shared.client import client
 from core.sell.cancel_orders.slot_available import ensure_order_slot_available
-from utils.format.binance_format import get_filters, format_price, format_quantity
+from utils.binance_format import get_filters, format_price, format_quantity
+from utils.order_ids import build_tp_id
 from persistence.models import LimitMakerSellOrder
 from persistence.repository import redis_save_order
 from core.shared.balance import get_balance
@@ -12,7 +13,6 @@ import asyncio
 REQUIRED_SLOTS = 1
 MAX_RETRIES = 5
 INITIAL_DELAY_SECONDS = 2
-REDIS_KEY = "orders:limit_maker_sell"
 
 log = get_logger()
 
@@ -44,9 +44,6 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
         # Ensure we have slot to place order
         ensure_order_slot_available(REQUIRED_SLOTS)
 
-        # Generate our own ID for the order
-        client_order_id = f'TP--{buy_order_id}'
-
         # === API CALL WITH RETRY LOGIC ===============================
         attempts = 0
         delay = INITIAL_DELAY_SECONDS
@@ -64,7 +61,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
                     type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
                     quantity=formatted_quantity,
                     price=formatted_price,
-                    new_client_order_id=client_order_id,
+                    new_client_order_id=build_tp_id(buy_order_id),
                     new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                 )
 
@@ -92,7 +89,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
 
         # Save order in Redis
         new_order_obj = LimitMakerSellOrder(
-            order_id=client_order_id,
+            order_id=build_tp_id(buy_order_id),
             binance_order_id=response_data.order_id,
             symbol=response_data.symbol,
             type=response_data.type,
@@ -100,7 +97,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
             quantity=response_data.orig_qty
         )
 
-        new_order = redis_save_order(new_order_obj, REDIS_KEY)
+        new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
         # Check final balances after order
         base_balance = get_balance(BASE_ASSET)
