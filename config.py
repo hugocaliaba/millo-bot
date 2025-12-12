@@ -58,13 +58,29 @@ STOP_LOSS_PERCENT = 25
 # Ignored if STOP_LOSS = False.
 SL_LIMIT_OFFSET = 0.5
 
+# The percentage by which the stop-loss distance is increased on each retry if Binance 
+# rejects the STOP-LOSS order with the error: "Stop price would trigger immediately".
+#
+# Example:
+#   STOP_LOSS_PERCENT = 0.09   → initial stop is 0.09% below buy price
+#   SL_ADJUST_PERCENT_PER_RETRY = 0.1
+#
+#   If Binance rejects the order:
+#       Retry 1 → stop adjusted to 0.19% below buy price
+#       Retry 2 → stop adjusted to 0.29% below buy price
+#       Retry 3 → stop adjusted to 0.39% below buy price
+#
+# This makes the stop-loss safer on each retry and increases the chance of the order being accepted.
+SL_ADJUST_PERCENT_PER_RETRY = 0.1
+
 # ==============================
 # TIMEOUT SETTINGS
 # ==============================
 
-# Maximum time (in seconds) to wait for a buy order to complete.
+# Maximum time to wait for a buy order to complete.
 MAX_WAIT_SECONDS = 45
-# Time interval (in seconds) between each status check of the order
+
+# Time interval between each status check of a buy order
 POLL_INTERVAL_SECONDS = 3  
 
 
