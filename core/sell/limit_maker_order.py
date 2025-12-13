@@ -1,6 +1,6 @@
 from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY
 from core.shared.client import client
-from core.sell.cancel_orders.slot_available import ensure_order_slot_available
+from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from utils.binance_format import get_filters, format_price, format_quantity
 from utils.order_ids import build_tp_id
 from persistence.models import LimitMakerSellOrder
@@ -42,10 +42,14 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
         formatted_price = format_price(raw_sell_price, tick_size)
 
         # Ensure we have a slot to place order
-        place_new_order_in_binance = ensure_order_slot_available(REQUIRED_SLOTS, formatted_price)
+        general_order_slot_available = ensure_general_order_slot(
+            required_slots=REQUIRED_SLOTS,
+            new_order_side="SELL",
+            new_order_price=formatted_price,
+        )
 
         # === API CALL WITH RETRY LOGIC ===============================
-        if (place_new_order_in_binance):
+        if (general_order_slot_available):
             attempts = 0
             delay = INITIAL_DELAY_SECONDS
 
@@ -89,7 +93,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
         # =======================================================================
 
         # Build fields depending on whether the Binance order was actually placed
-        if place_new_order_in_binance:
+        if general_order_slot_available:
             fields = {
                 "order_id": build_tp_id(buy_order_id),
                 "binance_order_id": response_data.order_id,

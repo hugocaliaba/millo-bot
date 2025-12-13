@@ -1,6 +1,7 @@
 from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from utils.binance_format import get_filters, format_price, format_quantity
+from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from decimal import Decimal
 from logs.logger_config import get_logger
 from core.shared.client import client
@@ -8,15 +9,16 @@ from core.shared.client import client
 log = get_logger()
 
 INITIAL_BALANCE = None
+REQUIRED_SLOTS = 1
 
 
-def place_limit_buy(price):
+def place_limit_maker_buy(price):
     try:
         quote_balance = get_balance(QUOTE_ASSET)
         base_balance = get_balance(BASE_ASSET)
 
         if quote_balance is None or base_balance is None:
-            log.error("[place_limit_buy] Error: Balance returned None. Skipping buy.")
+            log.error("[place_limit_maker_buy] Error: Balance returned None. Skipping buy.")
             return None
 
         log.info(
@@ -30,7 +32,7 @@ def place_limit_buy(price):
         quantity_raw = get_quantity_raw(price)
 
         if quantity_raw is None or quantity_raw <= 0:
-            log.error("[place_limit_buy] Error: Invalid quantity to buy → skipping.")
+            log.error("[place_limit_maker_buy] Error: Invalid quantity to buy → skipping.")
             return None
 
         # -----------------------------------------------
@@ -40,7 +42,7 @@ def place_limit_buy(price):
 
         if required_quote > Decimal(str(quote_balance)):
             log.error(
-                f"[place_limit_buy] Error: Not enough balance to buy. "
+                f"[place_limit_maker_buy] Error: Not enough balance to buy. "
                 f"Needed {required_quote}, available {quote_balance}. Skipping buy."
             )
             return None
@@ -50,7 +52,7 @@ def place_limit_buy(price):
         # -----------------------------------------------
         filters = get_filters(TRADE_SYMBOL)
         if filters is None:
-            log.error("[place_limit_buy] Error: filters are None. Skipping buy.")
+            log.error("[place_limit_maker_buy] Error: filters are None. Skipping buy.")
             return None
 
         step_size = Decimal(filters["stepSize"])
@@ -60,7 +62,7 @@ def place_limit_buy(price):
 
         if quantity < min_qty:
             log.error(
-                f"[place_limit_buy] Quantity {quantity} < minQty {min_qty}. Skipping."
+                f"[place_limit_maker_buy] Quantity {quantity} < minQty {min_qty}. Skipping."
             )
             return None
 
@@ -84,19 +86,26 @@ def place_limit_buy(price):
 
         if order_value < min_notional:
             log.error(
-                f"[place_limit_buy] Order value {order_value} {QUOTE_ASSET} "
+                f"[place_limit_maker_buy] Order value {order_value} {QUOTE_ASSET} "
                 f"is less than minNotional {min_notional}. Skipping."
             )
             return None
-
+        
         # -----------------------------------------------
-        # 6) Send order to Binance
+        # 6) Ensure we have a slot to place order
         # -----------------------------------------------
+        ensure_general_order_slot(
+            required_slots=REQUIRED_SLOTS,
+            new_order_side="BUY"
+        )
         log.info(
             f"PLACING BUY ORDER. "
             f"Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}"
         )
 
+        # -----------------------------------------------
+        # 7) Send order to Binance
+        # -----------------------------------------------
         response = client.rest_api.new_order(
             symbol=TRADE_SYMBOL,
             side="BUY",
@@ -119,7 +128,7 @@ def place_limit_buy(price):
         return order
 
     except Exception as e:
-        log.error(f"[place_limit_buy] Unexpected error: {e}")
+        log.error(f"[place_limit_maker_buy] Unexpected error: {e}")
         return None
     
 

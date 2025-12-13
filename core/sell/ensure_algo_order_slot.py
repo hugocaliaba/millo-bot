@@ -9,12 +9,12 @@ from decimal import Decimal
 log = get_logger()
 
 
-def ensure_order_slot_available(required_slots, new_order_price):
+def ensure_algo_order_slot(required_slots, new_order_price):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
         # -------------------------------------------------------------
-        place_new_order_in_binance = True
+        general_order_slot_available = True
 
         # -------------------------------------------------------------
         # 1) Get current open orders
@@ -36,7 +36,7 @@ def ensure_order_slot_available(required_slots, new_order_price):
         # -------------------------------------------------------------
         if current_open_count + required_slots <= max_open_orders:
             log.info(f"[ensure_order_slot_available] Enough space in Binance for new order.")
-            return place_new_order_in_binance # Space available — no need to cancel anything
+            return general_order_slot_available # Space available — no need to cancel anything
 
         log.warning(
             f"[ensure_order_slot_available] Open-order limit reached "
@@ -86,7 +86,7 @@ def ensure_order_slot_available(required_slots, new_order_price):
                 f"is farther from current price ({current_price}) than the farthest existing order "
                 f"({farthest_order.price})."
             )
-            place_new_order_in_binance = False
+            general_order_slot_available = False
 
         # -------------------------------------------------------------
         # CASE 2: New order is closer (or equal distance) to market than the farthest existing order
@@ -116,7 +116,7 @@ def ensure_order_slot_available(required_slots, new_order_price):
                     value=False
                 )
 
-        return place_new_order_in_binance
+        return general_order_slot_available
 
     except Exception as e:
         log.error(f"[ensure_order_slot_available] Unexpected error: {e}")

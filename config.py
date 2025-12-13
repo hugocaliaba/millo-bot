@@ -28,14 +28,14 @@ TRADE_SIZE = 167
 # We want to place a sell order at a percentage above our buy price.
 # For example, if we buy BTC at 95,000 USDT and SELL_MARGIN = 0.15 (%),
 # we will place a sell order at 95,142.5 USDT (95,000 * 1.0015).
-SELL_MARGIN = 0.1
+SELL_MARGIN = 0.8
 
 # Price change threshold to trigger a rebuy (percentage):
 # If the market moves up or down by this percentage from our last buy price, we rebuy.
 # Example: Last buy price = 95,000 USDT, PRICE_CHANGE_THRESHOLD = 0.15 (%)
 # - If price rises to 95,142.5 → we rebuy
 # - If price drops to 94,857.5 → we rebuy
-PRICE_CHANGE_THRESHOLD = 0.1
+PRICE_CHANGE_THRESHOLD = 0.05
 
 
 
@@ -45,7 +45,7 @@ PRICE_CHANGE_THRESHOLD = 0.1
 
 # Enable or disable the stop-loss mechanism.
 # If True → a protective stop-loss order will be placed after each buy.
-STOP_LOSS = False  
+STOP_LOSS = True  
 
 # The percentage drop from the buy price that triggers the stop-loss.
 # Example: Buy at 100 USDT, STOP_LOSS_PERCENT = 25 → stop triggers at 75 USDT.

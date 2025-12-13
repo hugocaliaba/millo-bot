@@ -1,5 +1,5 @@
 from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
-from core.buy.limit_buy_order import place_limit_buy
+from core.buy.limit_maker_order import place_limit_maker_buy
 from core.sell.execute_sell import execute_sell
 from core.sell.cancel_orders.restore import restore_cancelled_sell_orders
 from core.shared.orders import cancel_order, get_order
@@ -54,7 +54,7 @@ async def handle_book_ticker(data):
         if is_first_buy or price_moved_enough:
             log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")                    
             is_position_active = True # Bloqueamos cualquier otra compra.
-            last_buy_order_info = place_limit_buy(current_price) # Lanzamos la tarea para comprar
+            last_buy_order_info = place_limit_maker_buy(current_price) # Lanzamos la tarea para comprar
 
             # Si last_order_info es None significa que la orden de compra no se coloco. 
             # Desbloqueamos para que pueda volver a intentar poner otra.

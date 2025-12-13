@@ -1,0 +1,142 @@
+from core.shared.client import client
+from config import TRADE_SYMBOL
+from logs.logger_config import get_logger
+from core.shared.price import get_price
+from core.shared.orders import cancel_order, get_max_open_orders
+from persistence.repository import redis_update_order
+from decimal import Decimal
+
+log = get_logger()
+
+
+def ensure_general_order_slot(required_slots, new_order_side, new_order_price=None):
+    try:
+        # -------------------------------------------------------------
+        # 0) Initialize return value
+        # -------------------------------------------------------------
+        general_order_slot_available = True
+
+        # -------------------------------------------------------------
+        # 1) Get current open orders
+        # -------------------------------------------------------------
+        response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
+        open_orders = response.data()    
+        current_open_count = len(open_orders)
+
+        # -------------------------------------------------------------
+        # 2) Get Binance max open orders limit
+        # -------------------------------------------------------------
+        max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
+        if not max_open_orders:
+            log.error("[ensure_general_order_slot] Error: Unable to get max_open_orders from Binance.")
+            raise
+
+        # -------------------------------------------------------------
+        # 3) Check if there are enough free slots to place the order.
+        # -------------------------------------------------------------
+        if current_open_count + required_slots <= max_open_orders:
+            log.info(f"[ensure_general_order_slot] Enough space in Binance for new order.")
+            return general_order_slot_available # Space available — no need to cancel anything
+
+        log.warning(
+            f"[ensure_general_order_slot] Open-order limit reached "
+            f"({current_open_count}/{max_open_orders})."
+        )
+
+        # -------------------------------------------------------------
+        # 4) Fetch market price to evaluate how far SELL orders are
+        # -------------------------------------------------------------
+        current_price =  get_price()
+
+        # -------------------------------------------------------------
+        # 5) Extract SELL orders (including stop-loss orders)
+        # -------------------------------------------------------------
+        open_sell_orders = [
+            o for o in open_orders
+            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT", "STOP_LOSS_LIMIT")
+        ]
+
+        if not open_sell_orders:
+            log.error("[ensure_general_order_slot] Error: Open-order limit reached but no sell orders available to cancel")
+            raise
+
+        # -------------------------------------------------------------
+        # 6) Find the SELL order farthest from market price
+        # -------------------------------------------------------------
+        def dist(price):
+            return abs(Decimal(price) - Decimal(current_price))
+        
+        farthest_order = max(open_sell_orders, key=lambda o: dist(o.price))
+
+        # -------------------------------------------------------------
+        # CASE 1: New order is a BUY order. We will always free a slot for these orders.
+        # No matter what, always cancel the farthest_order in binance and update is_open_on_binance = False in Redis.
+        # -------------------------------------------------------------
+        if new_order_side == "BUY":
+            cancel_order_and_update_redis(
+                binance_order_id=farthest_order.order_id,
+                client_order_id=farthest_order.client_order_id,
+                required_slots=required_slots
+            )
+            return general_order_slot_available
+
+        # -------------------------------------------------------------
+        # 7) Compare new order distance vs farthest existing SELL order
+        # -------------------------------------------------------------
+        new_order_dist = dist(new_order_price)
+        farthest_order_dist = dist(farthest_order.price)
+
+        # -------------------------------------------------------------
+        # CASE 2: New order is farther from market than the farthest existing order
+        #         → Keep all existing orders in Binance; do NOT place the new one.
+        #         → Just save the new order in Redis with is_open_on_binance = False
+        # -------------------------------------------------------------
+        if new_order_dist > farthest_order_dist:
+            log.info(
+                f"[ensure_general_order_slot] The NEW order price ({new_order_price}) "
+                f"is farther from current price ({current_price}) than the farthest existing order "
+                f"({farthest_order.price})."
+            )
+            general_order_slot_available = False
+
+        # -------------------------------------------------------------
+        # CASE 3: New order is closer (or equal distance) to market than the farthest existing order
+        #         → Cancel farthest existing order in Binance and replace it with the new one.
+        #         → Change is_open_on_binance to False in the canceled order.
+        # -------------------------------------------------------------
+        else:
+            log.info(
+                f"[ensure_general_order_slot] The existing farthest SELL order "
+                f"({farthest_order.price}) is farther from current price ({current_price}) "
+                f"than the NEW order price ({new_order_price})."
+            )
+            log.info(
+                f"[ensure_general_order_slot] Cancelling SELL order {farthest_order.order_id}"
+                f" priced at {farthest_order.price} (farthest from current price {current_price})."
+            )
+            cancel_order_and_update_redis(
+                binance_order_id=farthest_order.order_id,
+                client_order_id=farthest_order.client_order_id,
+                required_slots=required_slots
+            )
+
+        return general_order_slot_available
+
+    except Exception as e:
+        log.error(f"[ensure_general_order_slot] Unexpected error: {e}")
+        raise
+
+
+def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
+    cancel_response = cancel_order(binance_order_id)
+
+    if cancel_response:
+        log.info(
+            f"[ensure_general_order_slot] Sell order {binance_order_id} canceled."
+            f" {required_slots} Slots freed."
+        )
+        redis_update_order(
+            order_id=client_order_id, 
+            field="is_open_on_binance", 
+            value=False
+        )
