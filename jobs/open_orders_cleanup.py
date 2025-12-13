@@ -31,13 +31,24 @@ async def open_orders_cleanup_job():
     log.info(f"[open_orders_cleanup_job] Binance open SELL orders: {binance_open_ids}")
 
     # --------------------------------------------------------
-    # 2) Load TP + SL orders from Redis
+    # 2) Load TP + SL orders from Redis where is_open_on_binance == True
     # --------------------------------------------------------
-    tp_orders = redis_client.smembers(REDIS_TP_KEY)
-    sl_orders = redis_client.smembers(REDIS_SL_KEY)
+    def filter_open_orders(redis_key):
+        ids = redis_client.smembers(redis_key)
+        result = set()
 
-    log.info(f"[open_orders_cleanup_job] Redis TP orders: {tp_orders}")
-    log.info(f"[open_orders_cleanup_job] Redis SL orders: {sl_orders}")
+        for oid in ids:
+            data = redis_get_order(oid)
+            if data and data.get("is_open_on_binance") is True:
+                result.add(oid)
+
+        return result
+
+    tp_orders = filter_open_orders(REDIS_TP_KEY)
+    sl_orders = filter_open_orders(REDIS_SL_KEY)
+
+    log.info(f"[open_orders_cleanup_job] Redis TP: {tp_orders}")
+    log.info(f"[open_orders_cleanup_job] Redis SL: {sl_orders}")
 
     # --------------------------------------------------------
     # 3) Determine stale orders (in Redis but NOT on Binance)

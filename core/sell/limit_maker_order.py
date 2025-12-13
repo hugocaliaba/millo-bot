@@ -27,7 +27,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
             f'{base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
         )
         log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
-
+        
         # Calculate desired sell price
         raw_sell_price = last_buy_price * (
             Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100')
@@ -41,62 +41,77 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
         formatted_quantity = format_quantity(buy_quantity, step_size)
         formatted_price = format_price(raw_sell_price, tick_size)
 
-        # Ensure we have slot to place order
-        ensure_order_slot_available(REQUIRED_SLOTS)
+        # Ensure we have a slot to place order
+        place_new_order_in_binance = ensure_order_slot_available(REQUIRED_SLOTS, formatted_price)
 
         # === API CALL WITH RETRY LOGIC ===============================
-        attempts = 0
-        delay = INITIAL_DELAY_SECONDS
+        if (place_new_order_in_binance):
+            attempts = 0
+            delay = INITIAL_DELAY_SECONDS
 
-        while attempts < MAX_RETRIES:
-            try:
-                log.info(
-                    f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
-                    f"Placing LIMIT SELL. Price: {formatted_price} Qty: {formatted_quantity}"
-                )
-
-                response = client.rest_api.new_order(
-                    symbol=TRADE_SYMBOL,
-                    side="SELL",
-                    type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
-                    quantity=formatted_quantity,
-                    price=formatted_price,
-                    new_client_order_id=build_tp_id(buy_order_id),
-                    new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
-                )
-
-                response_data = response.data()
-                log.info(f"[REQUEST RESPONSE] SELL order placed successfully. ID: {response_data.order_id}")
-                break  # Successful, exit retry loop.
-
-            except Exception as api_error:
-                attempts += 1
-                log.warning(
-                    f"[place_limit_maker_sell] Failed to place sell order (Attempt {attempts}/{MAX_RETRIES}). "
-                    f"Error: {api_error}"
-                )
-
-                if attempts >= MAX_RETRIES:
-                    log.error(
-                        f"[place_limit_maker_sell] All {MAX_RETRIES} attempts failed. "
-                        f"Unable to place sell order for buy order {buy_order_id}"
+            while attempts < MAX_RETRIES:
+                try:
+                    log.info(
+                        f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
+                        f"Placing LIMIT SELL. Price: {formatted_price} Qty: {formatted_quantity}"
                     )
-                    raise  # Re-raise final error
 
-                await asyncio.sleep(delay)
-                delay *= 2  # exponential backoff
+                    response = client.rest_api.new_order(
+                        symbol=TRADE_SYMBOL,
+                        side="SELL",
+                        type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
+                        quantity=formatted_quantity,
+                        price=formatted_price,
+                        new_client_order_id=build_tp_id(buy_order_id),
+                        new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
+                    )
+
+                    response_data = response.data()
+                    log.info(f"[REQUEST RESPONSE] SELL order placed successfully. ID: {response_data.order_id}")
+                    break  # Successful, exit retry loop.
+
+                except Exception as api_error:
+                    attempts += 1
+                    log.warning(
+                        f"[place_limit_maker_sell] Failed to place sell order (Attempt {attempts}/{MAX_RETRIES}). "
+                        f"Error: {api_error}"
+                    )
+
+                    if attempts >= MAX_RETRIES:
+                        log.error(
+                            f"[place_limit_maker_sell] All {MAX_RETRIES} attempts failed. "
+                            f"Unable to place sell order for buy order {buy_order_id}"
+                        )
+                        raise  # Re-raise final error
+
+                    await asyncio.sleep(delay)
+                    delay *= 2  # exponential backoff
         # =======================================================================
 
-        # Save order in Redis
-        new_order_obj = LimitMakerSellOrder(
-            order_id=build_tp_id(buy_order_id),
-            binance_order_id=response_data.order_id,
-            symbol=response_data.symbol,
-            type=response_data.type,
-            price=response_data.price,
-            quantity=response_data.orig_qty
-        )
+        # Build fields depending on whether the Binance order was actually placed
+        if place_new_order_in_binance:
+            fields = {
+                "order_id": build_tp_id(buy_order_id),
+                "binance_order_id": response_data.order_id,
+                "symbol": response_data.symbol,
+                "type": response_data.type,
+                "price": response_data.price,
+                "quantity": response_data.orig_qty,
+                "is_open_on_binance": True,
+            }
+        else:
+            fields = {
+                "order_id": build_tp_id(buy_order_id),
+                "binance_order_id": None,
+                "symbol": TRADE_SYMBOL,
+                "type": "LIMIT_MAKER",
+                "price": formatted_price,
+                "quantity": formatted_quantity,
+                "is_open_on_binance": False,
+            }
 
+        # Save new order in Redis
+        new_order_obj = LimitMakerSellOrder(**fields)
         new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
         # Check final balances after order
@@ -112,6 +127,8 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
 
     except Exception as e:
         log.error(f"[place_limit_maker_sell] Error placing sell order for buy order {buy_order_id}: {e}")
+        return None
+
 
 
 

@@ -151,7 +151,8 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
             type=response_data.type,
             price=response_data.price,
             stop_price=response_data.additional_properties.get("stopPrice"),
-            quantity=response_data.orig_qty
+            quantity=response_data.orig_qty,
+            is_open_on_binance=True
         )
 
         redis_save_order(new_order_obj, REDIS_SL_KEY)
@@ -169,3 +170,4 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
 
     except Exception as e:
         log.error(f"[place_stop_limit_sell] Unexpected error: {e}")
+        return None

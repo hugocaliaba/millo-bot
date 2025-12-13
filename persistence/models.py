@@ -9,6 +9,7 @@ class LimitMakerSellOrder:
     type: str
     price: Decimal
     quantity: Decimal
+    is_open_on_binance: bool
 
 @dataclass
 class StopLimitSellOrder:
@@ -19,3 +20,4 @@ class StopLimitSellOrder:
     price: Decimal
     stop_price: Decimal
     quantity: Decimal
+    is_open_on_binance: bool

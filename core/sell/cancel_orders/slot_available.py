@@ -3,97 +3,121 @@ from config import TRADE_SYMBOL
 from logs.logger_config import get_logger
 from core.shared.price import get_price
 from core.shared.orders import cancel_order, get_max_open_orders
-import core.sell.cancel_orders.state as state
-from core.sell.cancel_orders.file import save_cancelled_orders_to_file
+from persistence.repository import redis_update_order
 from decimal import Decimal
 
 log = get_logger()
 
-def ensure_order_slot_available(required_slots):
+
+def ensure_order_slot_available(required_slots, new_order_price):
     try:
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
+        # 0) Initialize return value
+        # -------------------------------------------------------------
+        place_new_order_in_binance = True
+
+        # -------------------------------------------------------------
         # 1) Get current open orders
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
         open_orders = response.data()    
         current_open_count = len(open_orders)
 
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         # 2) Get Binance max open orders limit
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
         if not max_open_orders:
             log.error("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance.")
-            return
+            raise
 
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         # 3) Check if there are enough free slots to place the order.
-        # --------------------------------------------------------
-
+        # -------------------------------------------------------------
         if current_open_count + required_slots <= max_open_orders:
-            return  # Space available — no need to cancel anything
+            log.info(f"[ensure_order_slot_available] Enough space in Binance for new order.")
+            return place_new_order_in_binance # Space available — no need to cancel anything
 
         log.warning(
             f"[ensure_order_slot_available] Open-order limit reached "
             f"({current_open_count}/{max_open_orders})."
+            "A SELL order must be canceled before placing a new order."
         )
-        log.warning("A SELL order must be canceled before placing a new order.")
 
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         # 4) Fetch market price to evaluate how far SELL orders are
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
         current_price =  get_price()
 
-        # --------------------------------------------------------
-        # 5) Extract SELL limit-like orders (OCO children included)
-        # --------------------------------------------------------
+        # -------------------------------------------------------------
+        # 5) Extract SELL orders (including stop-loss orders)
+        # -------------------------------------------------------------
         open_sell_orders = [
             o for o in open_orders
-            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT")
+            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT", "STOP_LOSS_LIMIT")
         ]
 
         if not open_sell_orders:
             log.error("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel")
-            return
+            raise
 
-        # --------------------------------------------------------
-        # 6) Select the SELL order farthest from price
-        # --------------------------------------------------------
-        def dist(o):
-            return abs(float(o.price) - current_price)
+        # -------------------------------------------------------------
+        # 6) Find the SELL order farthest from market price
+        # -------------------------------------------------------------
+        def dist(price):
+            return abs(Decimal(price) - Decimal(current_price))
+        
+        farthest_order = max(open_sell_orders, key=lambda o: dist(o.price))
 
-        order_to_cancel = max(open_sell_orders, key=dist)
+        # -------------------------------------------------------------
+        # 7) Compare new order distance vs farthest existing SELL order
+        # -------------------------------------------------------------
+        new_order_dist = dist(new_order_price)
+        farthest_order_dist = dist(farthest_order.price)
 
-        log.info(
-            f"[ensure_order_slot_available] Cancelling SELL order {order_to_cancel.order_id}"
-            f" priced at {order_to_cancel.price} (farthest from current price {current_price})."
-            f" If sell order was part of an OCO order, Binance will also auto-cancel it's associated STOP-LOSS order."
-        )
+        # -------------------------------------------------------------
+        # CASE 1: New order is farther from market than the farthest existing order
+        #         → Keep all existing orders in Binance; do NOT place the new one.
+        #         → Just save the new order in Redis with is_open_on_binance = False
+        # -------------------------------------------------------------
+        if new_order_dist > farthest_order_dist:
+            log.info(
+                f"[ensure_order_slot_available] The NEW order price ({new_order_price}) "
+                f"is farther from current price ({current_price}) than the farthest existing order "
+                f"({farthest_order.price})."
+            )
+            place_new_order_in_binance = False
 
-        # --------------------------------------------------------
-        # 7) Cancel the selected order
-        #     If OCO, Binance auto-cancels both children.
-        # --------------------------------------------------------
-        cancel_order(order_to_cancel.order_id)
+        # -------------------------------------------------------------
+        # CASE 2: New order is closer (or equal distance) to market than the farthest existing order
+        #         → Cancel farthest existing order in Binance and replace it with the new one.
+        #         → Change is_open_on_binance to False in the canceled order.
+        # -------------------------------------------------------------
+        else:
+            log.info(
+                f"[ensure_order_slot_available] The existing farthest SELL order "
+                f"({farthest_order.price}) is farther from current price ({current_price}) "
+                f"than the NEW order price ({new_order_price})."
+            )
+            log.info(
+                f"[ensure_order_slot_available] Cancelling SELL order {farthest_order.order_id}"
+                f" priced at {farthest_order.price} (farthest from current price {current_price})."
+            )
 
-        log.info(
-            f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} canceled."
-            f" If sell order was part of an OCO order, Binance should have also cancelled it's associated STOP-LOSS order."
-            f" {required_slots} Slots freed."
-        )
+            cancel_response = cancel_order(farthest_order.order_id)
+            if cancel_response:
+                log.info(
+                    f"[ensure_order_slot_available] ✔ Sell order {farthest_order.order_id} canceled."
+                    f" {required_slots} Slots freed."
+                )
+                redis_update_order(
+                    order_id=farthest_order.client_order_id, 
+                    field="is_open_on_binance", 
+                    value=False
+                )
 
-        # --------------------------------------------------------
-        # 8) Save cancellation to file
-        # --------------------------------------------------------
-        state.cancelled_sell_orders.append({
-            "orderId": order_to_cancel.order_id,
-            "price": Decimal(order_to_cancel.price),
-            "quantity": Decimal(order_to_cancel.orig_qty),
-            "original_buy_order_id": order_to_cancel.client_order_id
-        })
-
-        save_cancelled_orders_to_file()
-        log.info(f"[ensure_order_slot_available] ✔ Sell order {order_to_cancel.order_id} saved to cancelled-orders file.")
+        return place_new_order_in_binance
 
     except Exception as e:
         log.error(f"[ensure_order_slot_available] Unexpected error: {e}")
+        raise
