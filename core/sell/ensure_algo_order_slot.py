@@ -2,7 +2,7 @@ from core.shared.client import client
 from config import TRADE_SYMBOL
 from logs.logger_config import get_logger
 from core.shared.price import get_price
-from core.shared.orders import cancel_order, get_max_open_orders
+from core.shared.orders import cancel_order, get_max_open_algo_orders
 from persistence.repository import redis_update_order
 from decimal import Decimal
 
@@ -14,63 +14,63 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 0) Initialize return value
         # -------------------------------------------------------------
-        general_order_slot_available = True
+        algo_order_slot_available = True
 
         # -------------------------------------------------------------
         # 1) Get current open orders
         # -------------------------------------------------------------
         response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
-        open_orders = response.data()    
-        current_open_count = len(open_orders)
+        open_orders = response.data()
 
         # -------------------------------------------------------------
-        # 2) Get Binance max open orders limit
+        # 2) Get only algo orders
         # -------------------------------------------------------------
-        max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
+        open_algo_orders = [
+            o for o in open_orders
+            if o.type == "STOP_LOSS_LIMIT"
+        ]
+        current_open_count = len(open_algo_orders)
+
+        # -------------------------------------------------------------
+        # 3) Get Binance max open algo orders limit
+        # -------------------------------------------------------------
+        max_open_orders = get_max_open_algo_orders(symbol=TRADE_SYMBOL)
         if not max_open_orders:
-            log.error("[ensure_order_slot_available] Error: Unable to get max_open_orders from Binance.")
+            log.error("[ensure_algo_order_slot] Error: Unable to get algo orders limit from Binance.")
             raise
 
         # -------------------------------------------------------------
-        # 3) Check if there are enough free slots to place the order.
+        # 4) Check if there are enough free slots to place the order.
         # -------------------------------------------------------------
         if current_open_count + required_slots <= max_open_orders:
-            log.info(f"[ensure_order_slot_available] Enough space in Binance for new order.")
-            return general_order_slot_available # Space available — no need to cancel anything
-
+            log.info(f"[ensure_algo_order_slot] Enough space in Binance for new order.")
+            return algo_order_slot_available # Space available — no need to cancel anything
+        
         log.warning(
-            f"[ensure_order_slot_available] Open-order limit reached "
+            f"[ensure_algo_order_slot] Open-order limit reached "
             f"({current_open_count}/{max_open_orders})."
-            "A SELL order must be canceled before placing a new order."
         )
 
         # -------------------------------------------------------------
-        # 4) Fetch market price to evaluate how far SELL orders are
+        # 5) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
         current_price =  get_price()
 
         # -------------------------------------------------------------
-        # 5) Extract SELL orders (including stop-loss orders)
+        # 6) Find the ALGO order farthest from market price
         # -------------------------------------------------------------
-        open_sell_orders = [
-            o for o in open_orders
-            if o.side == "SELL" and o.type in ("LIMIT", "LIMIT_MAKER", "TAKE_PROFIT_LIMIT", "STOP_LOSS_LIMIT")
-        ]
 
-        if not open_sell_orders:
-            log.error("[ensure_order_slot_available] Error: Open-order limit reached but no sell orders available to cancel")
+        if not open_algo_orders:
+            log.error("[ensure_algo_order_slot] Error: Open-order limit reached but no sell orders available to cancel")
             raise
 
-        # -------------------------------------------------------------
-        # 6) Find the SELL order farthest from market price
-        # -------------------------------------------------------------
         def dist(price):
             return abs(Decimal(price) - Decimal(current_price))
         
-        farthest_order = max(open_sell_orders, key=lambda o: dist(o.price))
+        farthest_order = max(open_algo_orders, key=lambda o: dist(o.price))
 
         # -------------------------------------------------------------
-        # 7) Compare new order distance vs farthest existing SELL order
+        # 7) Compare new order distance vs farthest existing ALGO order
         # -------------------------------------------------------------
         new_order_dist = dist(new_order_price)
         farthest_order_dist = dist(farthest_order.price)
@@ -82,11 +82,11 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         if new_order_dist > farthest_order_dist:
             log.info(
-                f"[ensure_order_slot_available] The NEW order price ({new_order_price}) "
+                f"[ensure_algo_order_slot] The NEW order price ({new_order_price}) "
                 f"is farther from current price ({current_price}) than the farthest existing order "
                 f"({farthest_order.price})."
             )
-            general_order_slot_available = False
+            algo_order_slot_available = False
 
         # -------------------------------------------------------------
         # CASE 2: New order is closer (or equal distance) to market than the farthest existing order
@@ -95,29 +95,37 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         else:
             log.info(
-                f"[ensure_order_slot_available] The existing farthest SELL order "
+                f"[ensure_algo_order_slot] The existing farthest order "
                 f"({farthest_order.price}) is farther from current price ({current_price}) "
                 f"than the NEW order price ({new_order_price})."
             )
             log.info(
-                f"[ensure_order_slot_available] Cancelling SELL order {farthest_order.order_id}"
+                f"[ensure_algo_order_slot] Cancelling ALGO order {farthest_order.order_id}"
                 f" priced at {farthest_order.price} (farthest from current price {current_price})."
             )
+            cancel_order_and_update_redis(
+                binance_order_id=farthest_order.order_id,
+                client_order_id=farthest_order.client_order_id,
+                required_slots=required_slots
+            )
 
-            cancel_response = cancel_order(farthest_order.order_id)
-            if cancel_response:
-                log.info(
-                    f"[ensure_order_slot_available] ✔ Sell order {farthest_order.order_id} canceled."
-                    f" {required_slots} Slots freed."
-                )
-                redis_update_order(
-                    order_id=farthest_order.client_order_id, 
-                    field="is_open_on_binance", 
-                    value=False
-                )
-
-        return general_order_slot_available
+        return algo_order_slot_available
 
     except Exception as e:
-        log.error(f"[ensure_order_slot_available] Unexpected error: {e}")
+        log.error(f"[ensure_algo_order_slot] Unexpected error: {e}")
         raise
+
+
+def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
+    cancel_response = cancel_order(binance_order_id)
+
+    if cancel_response:
+        log.info(
+            f"[ensure_algo_order_slot] ALGO order {binance_order_id} canceled."
+            f" {required_slots} Slots freed."
+        )
+        redis_update_order(
+            order_id=client_order_id, 
+            field="is_open_on_binance", 
+            value=False
+        )

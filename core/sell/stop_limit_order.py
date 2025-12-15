@@ -9,6 +9,7 @@ from persistence.models import StopLimitSellOrder
 from persistence.repository import redis_save_order
 from utils.order_ids import build_sl_id
 from core.sell.ensure_general_order_slot import ensure_general_order_slot
+from core.sell.ensure_algo_order_slot import ensure_algo_order_slot
 from core.shared.balance import get_balance
 from decimal import Decimal
 from logs.logger_config import get_logger
@@ -56,107 +57,115 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         formatted_stop_price = format_price(base_stop_price, tick_size)
         formatted_limit_price = format_price(base_stop_limit_price, tick_size)
 
-        # Ensure we have a slot to place order
+        # ---------------------------------------------------------
+        # 2. ENSURE WE HAVE A SLOT TO PLACE THE ORDER
+        # ---------------------------------------------------------
         general_order_slot_available = ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
             new_order_price=formatted_limit_price
         )
 
-        # ---------------------------------------------------------
-        # 2. API CALL WITH RETRY LOGIC
-        # ---------------------------------------------------------
         if (general_order_slot_available):
-            attempts = 0
-            delay = INITIAL_DELAY_SECONDS
+            algo_order_slot_available = ensure_algo_order_slot(
+                required_slots=REQUIRED_SLOTS,
+                new_order_price=formatted_limit_price
+            )
 
-            adjustment_percent = Decimal("0")  # increases with every failed retry
+            if (algo_order_slot_available):
 
-            # Start with base prices
-            current_stop_price = base_stop_price
-            current_limit_price = base_stop_limit_price
+            # ---------------------------------------------------------
+            # 3. API CALL WITH RETRY LOGIC
+            # ---------------------------------------------------------
+                attempts = 0
+                delay = INITIAL_DELAY_SECONDS
 
-            while attempts < MAX_RETRIES:
-                # Format updated prices
-                formatted_stop_price = format_price(current_stop_price, tick_size)
-                formatted_limit_price = format_price(current_limit_price, tick_size)
+                adjustment_percent = Decimal("0")  # increases with every failed retry
 
-                try:
-                    log.info(
-                        f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
-                        f"PLACING STOP-LIMIT SELL ORDER → Stop: {formatted_stop_price} | "
-                        f"Limit: {formatted_limit_price} | Qty: {formatted_quantity} "
-                    )
+                # Start with base prices
+                current_stop_price = base_stop_price
+                current_limit_price = base_stop_limit_price
 
-                    response = client.rest_api.new_order(
-                        symbol=TRADE_SYMBOL,
-                        side="SELL",
-                        type="STOP_LOSS_LIMIT",
-                        quantity=formatted_quantity,
-                        price=formatted_limit_price, # The price of the actual limit sell order that gets placed once the stop_price is reached.
-                        stop_price=formatted_stop_price, # The price at which the order activates and is placed on the order book.
-                        time_in_force="GTC",
-                        new_client_order_id=build_sl_id(buy_order_id),
-                        new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
-                    )
+                while attempts < MAX_RETRIES:
+                    # Format updated prices
+                    formatted_stop_price = format_price(current_stop_price, tick_size)
+                    formatted_limit_price = format_price(current_limit_price, tick_size)
 
-                    response_data = response.data()
-                    log.info(
-                        f"[place_stop_limit_sell] STOP-LIMIT order placed successfully. "
-                        f"Binance Order ID: {response_data.order_id}"
-                    )
-                    break  # Successful, exit retry loop.
-
-                except Exception as api_error:
-                    attempts += 1
-                    error_msg = str(api_error).lower()
-
-                    log.warning(
-                        f"[place_stop_limit_sell] Failed to place STOP-LIMIT "
-                        f"(Attempt {attempts}/{MAX_RETRIES}). Error: {api_error}"
-                    )
-
-                    if attempts >= MAX_RETRIES:
-                        log.error(
-                            f"[place_stop_limit_sell] All {MAX_RETRIES} attempts failed. "
-                            f"Unable to place STOP-LIMIT order for buy order {buy_order_id}"
-                        )
-                        raise
-
-                    # ---------------------------------------------------------
-                    # SPECIAL CASE: Stop price would trigger immediately
-                    # → Increase SL distance further away from price.
-                    # ---------------------------------------------------------
-                    if "trigger immediately" in error_msg:
-                        adjustment_percent += Decimal(str(SL_ADJUST_PERCENT_PER_RETRY))
-
-                        # Recalculate with deeper SL
-                        current_stop_price = last_buy_price * (
-                            Decimal("1") - (Decimal(str(STOP_LOSS_PERCENT)) + adjustment_percent) / Decimal("100")
+                    try:
+                        log.info(
+                            f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
+                            f"PLACING STOP-LIMIT SELL ORDER → Stop: {formatted_stop_price} | "
+                            f"Limit: {formatted_limit_price} | Qty: {formatted_quantity} "
                         )
 
-                        current_limit_price = current_stop_price * (
-                            Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
+                        response = client.rest_api.new_order(
+                            symbol=TRADE_SYMBOL,
+                            side="SELL",
+                            type="STOP_LOSS_LIMIT",
+                            quantity=formatted_quantity,
+                            price=formatted_limit_price, # The price of the actual limit sell order that gets placed once the stop_price is reached.
+                            stop_price=formatted_stop_price, # The price at which the order activates and is placed on the order book.
+                            time_in_force="GTC",
+                            new_client_order_id=build_sl_id(buy_order_id),
+                            new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                         )
+
+                        response_data = response.data()
+                        log.info(
+                            f"[place_stop_limit_sell] STOP-LIMIT order placed successfully. "
+                            f"Binance Order ID: {response_data.order_id}"
+                        )
+                        break  # Successful, exit retry loop.
+
+                    except Exception as api_error:
+                        attempts += 1
+                        error_msg = str(api_error).lower()
 
                         log.warning(
-                            f"[place_stop_limit_sell] Binance rejected SL as too close. "
-                            f"Increasing SL distance by {SL_ADJUST_PERCENT_PER_RETRY}% "
-                            f"(total adj: {adjustment_percent}%). "
-                            f"New stop: {format_price(current_stop_price, tick_size)} | "
-                            f"New limit: {format_price(current_limit_price, tick_size)}"
+                            f"[place_stop_limit_sell] Failed to place STOP-LIMIT "
+                            f"(Attempt {attempts}/{MAX_RETRIES}). Error: {api_error}"
                         )
 
-                    # Wait and retry
-                    await asyncio.sleep(delay)
-                    delay *= 2  # exponential backoff
+                        if attempts >= MAX_RETRIES:
+                            log.error(
+                                f"[place_stop_limit_sell] All {MAX_RETRIES} attempts failed. "
+                                f"Unable to place STOP-LIMIT order for buy order {buy_order_id}"
+                            )
+                            raise
+
+                        # ---------------------------------------------------------
+                        # SPECIAL CASE: Stop price would trigger immediately
+                        # → Increase SL distance further away from price.
+                        # ---------------------------------------------------------
+                        if "trigger immediately" in error_msg:
+                            adjustment_percent += Decimal(str(SL_ADJUST_PERCENT_PER_RETRY))
+
+                            # Recalculate with deeper SL
+                            current_stop_price = last_buy_price * (
+                                Decimal("1") - (Decimal(str(STOP_LOSS_PERCENT)) + adjustment_percent) / Decimal("100")
+                            )
+
+                            current_limit_price = current_stop_price * (
+                                Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
+                            )
+
+                            log.warning(
+                                f"[place_stop_limit_sell] Binance rejected SL as too close. "
+                                f"Increasing SL distance by {SL_ADJUST_PERCENT_PER_RETRY}% "
+                                f"(total adj: {adjustment_percent}%). "
+                                f"New stop: {format_price(current_stop_price, tick_size)} | "
+                                f"New limit: {format_price(current_limit_price, tick_size)}"
+                            )
+
+                        # Wait and retry
+                        await asyncio.sleep(delay)
+                        delay *= 2  # exponential backoff
 
         # ---------------------------------------------------------
-        # 3. SAVE ORDER TO REDIS
+        # 4. SAVE ORDER TO REDIS
         # ---------------------------------------------------------
-
         # Build fields depending on whether the Binance order was actually placed
-        if general_order_slot_available:
+        if general_order_slot_available and algo_order_slot_available:
             fields = {
                 "order_id": build_sl_id(buy_order_id),
                 "binance_order_id": response_data.order_id,
@@ -184,7 +193,7 @@ async def place_stop_limit_sell(buy_quantity, last_buy_price, buy_order_id):
         new_order = redis_save_order(new_order_obj, REDIS_SL_KEY)
 
         # ---------------------------------------------------------
-        # 4. Log balances after placing order
+        # 5. LOG BALANCES AFTER PLACING ORDER
         # ---------------------------------------------------------
         base_balance = get_balance(BASE_ASSET)
         quote_balance = get_balance(QUOTE_ASSET)

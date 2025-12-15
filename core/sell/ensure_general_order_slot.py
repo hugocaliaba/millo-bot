@@ -28,7 +28,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
         if not max_open_orders:
-            log.error("[ensure_general_order_slot] Error: Unable to get max_open_orders from Binance.")
+            log.error("[ensure_general_order_slot] Error: Unable to get orders limit from Binance.")
             raise
 
         # -------------------------------------------------------------

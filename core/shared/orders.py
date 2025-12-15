@@ -56,6 +56,38 @@ def get_max_open_orders(symbol):
         return None
     
 
+def get_max_open_algo_orders(symbol):
+    """
+    Get the number of maximum open ALGO orders Binance allows for a symbol.
+    """
+    try:
+        response = client.rest_api.exchange_info(symbol=symbol)
+        data = response.data()
+        symbols = data.symbols
+
+        if not symbols or len(symbols) == 0:
+            log.error(f"[get_max_open_algo_orders] No symbol info returned for {symbol}")
+            return None
+
+        symbol_info = symbols[0]  # Only one symbol requested
+
+        for f in symbol_info.filters:
+            inst = f.actual_instance
+            if hasattr(inst, "filter_type") and inst.filter_type == "MAX_NUM_ALGO_ORDERS":
+                if hasattr(inst, "max_num_algo_orders"):
+                    return int(inst.max_num_algo_orders)
+                else:
+                    log.error("[get_max_open_algo_orders] max_num_algo_orders attribute missing.")
+                    return None
+
+        log.error("[get_max_open_algo_orders] Error: MAX_NUM_ALGO_ORDERS filter not found.")
+        return None
+
+    except Exception as e:
+        log.exception(f"[get_max_open_algo_orders] Exception occurred: {e}")
+        return None
+    
+
 def get_last_orders(symbol, minutes=5, limit=1000):
     try:
         end_time = int(time.time() * 1000)   # now
