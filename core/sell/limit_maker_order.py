@@ -1,4 +1,4 @@
-from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY
+from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY, SELL_PRICE_INCREMENT
 from core.shared.client import client
 from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from utils.binance_format import get_filters, format_price, format_quantity
@@ -52,12 +52,13 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
         if (general_order_slot_available):
             attempts = 0
             delay = INITIAL_DELAY_SECONDS
+            current_price = formatted_price  # start with original price
 
             while attempts < MAX_RETRIES:
                 try:
                     log.info(
                         f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
-                        f"Placing LIMIT SELL. Price: {formatted_price} Qty: {formatted_quantity}"
+                        f"Placing LIMIT SELL. Price: {current_price} Qty: {formatted_quantity}"
                     )
 
                     response = client.rest_api.new_order(
@@ -65,7 +66,7 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
                         side="SELL",
                         type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
                         quantity=formatted_quantity,
-                        price=formatted_price,
+                        price=current_price,
                         new_client_order_id=build_tp_id(buy_order_id),
                         new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                     )
@@ -75,18 +76,33 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
                     break  # Successful, exit retry loop.
 
                 except Exception as api_error:
+                    error_msg = str(api_error).lower()
                     attempts += 1
+
                     log.warning(
                         f"[place_limit_maker_sell] Failed to place sell order (Attempt {attempts}/{MAX_RETRIES}). "
                         f"Error: {api_error}"
                     )
 
+                    # All attempts exhausted
                     if attempts >= MAX_RETRIES:
                         log.error(
                             f"[place_limit_maker_sell] All {MAX_RETRIES} attempts failed. "
                             f"Unable to place sell order for buy order {buy_order_id}"
                         )
                         raise  # Re-raise final error
+
+                    # Increase the price when Binance rejects the order because it would be a taker.
+                    # We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
+                    if "immediately match and take" in error_msg:
+                        increment_factor = Decimal("1") + (Decimal(str(SELL_PRICE_INCREMENT)) / Decimal("100"))
+                        new_raw_price = Decimal(current_price) * increment_factor
+                        current_price = format_price(new_raw_price, tick_size)
+
+                        log.warning(
+                            f"[place_limit_sell] Increasing sell price by {SELL_PRICE_INCREMENT}% → "
+                            f"New price: {current_price}"
+                        )
 
                     await asyncio.sleep(delay)
                     delay *= 2  # exponential backoff
