@@ -8,7 +8,7 @@ import asyncio
 
 async def main():
     # Load cancelled sell orders in memory (RAM)
-    load_cancelled_orders_from_file()
+    # load_cancelled_orders_from_file()
 
     # Start the trade socket
     trade_task = asyncio.create_task(connect_trade_socket())
