@@ -11,14 +11,12 @@ QUOTE_ASSET = "USDT"
 # The market pair we trade on Binance (e.g., BTC + USDT = BTCUSDT).
 TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET
 
-
 # ==============================
 # TRADE SIZE & POSITION SETTINGS
 # ==============================
 
 # The balance is divided into 50 portions; each trade uses one portion
 TRADE_SIZE = 167
-
 
 # ==========================
 # SELL & REBUY SETTINGS
@@ -37,7 +35,9 @@ SELL_MARGIN = 0.15
 # - If price drops to 94,857.5 → we rebuy
 PRICE_CHANGE_THRESHOLD = 0.15
 
-
+# Percentage added to the sell price after each "would match and take" rejection.
+# We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
+SELL_PRICE_INCREMENT = 0.10
 
 # ==============================
 # STOP-LOSS SETTINGS
@@ -67,7 +67,6 @@ MAX_WAIT_SECONDS = 45
 # Time interval (in seconds) between each status check of the order
 POLL_INTERVAL_SECONDS = 3  
 
-
 # ==============================
 # HEALTH CHECKS
 # ==============================
@@ -75,7 +74,6 @@ POLL_INTERVAL_SECONDS = 3
 # Enable or disable periodic bot health checks.
 # Useful for debugging or monitoring system performance.
 HEALTH_CHECKS = False  
-
 
 # ==============================
 # DATA PERSISTENCE
