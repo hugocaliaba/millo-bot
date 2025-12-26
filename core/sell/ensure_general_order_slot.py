@@ -27,7 +27,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # 2) Get Binance max open orders limit
         # -------------------------------------------------------------
         max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
-        max_open_orders = 5 # ONLY FOR TESTING. DELETE!
+        max_open_orders = 4 # ONLY FOR TESTING. DELETE!
         if not max_open_orders:
             log.error("[ensure_general_order_slot] Error: Unable to get orders limit from Binance.")
             raise
@@ -47,7 +47,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         # 4) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price =  get_price()
+        current_price = Decimal(str(get_price()))
 
         # -------------------------------------------------------------
         # 5) Extract SELL orders (including stop-loss orders)
@@ -64,10 +64,16 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         # 6) Find the SELL order farthest from market price
         # -------------------------------------------------------------
-        def dist(price):
-            return abs(Decimal(price) - Decimal(current_price))
-        
-        farthest_order = max(open_sell_orders, key=lambda o: dist(o.price))
+        def order_comparison_price(o):
+            # For stop-loss orders, distance should be based on stop_price
+            if o.type == "STOP_LOSS_LIMIT":
+                return Decimal(o.stop_price)
+            return Decimal(o.price)
+
+        def dist(o):
+            return abs(order_comparison_price(o) - Decimal(current_price))
+
+        farthest_order = max(open_sell_orders, key=dist)
 
         # -------------------------------------------------------------
         # CASE 1: New order is a BUY order. We will always free a slot for these orders.
@@ -84,8 +90,8 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         # 7) Compare new order distance vs farthest existing SELL order
         # -------------------------------------------------------------
-        new_order_dist = dist(new_order_price)
-        farthest_order_dist = dist(farthest_order.price)
+        new_order_dist = abs(Decimal(new_order_price) - Decimal(current_price))
+        farthest_order_dist = dist(farthest_order)
 
         # -------------------------------------------------------------
         # CASE 2: New order is farther from market than the farthest existing order
@@ -96,7 +102,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
             log.info(
                 f"[ensure_general_order_slot] The NEW order price ({new_order_price}) "
                 f"is farther from current price ({current_price}) than the farthest existing order "
-                f"({farthest_order.price})."
+                f"({order_comparison_price(farthest_order)})."
             )
             general_order_slot_available = False
 
@@ -108,12 +114,13 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         else:
             log.info(
                 f"[ensure_general_order_slot] The existing farthest SELL order "
-                f"({farthest_order.price}) is farther from current price ({current_price}) "
+                f"({order_comparison_price(farthest_order)}) is farther from current price ({current_price}) "
                 f"than the NEW order price ({new_order_price})."
             )
             log.info(
                 f"[ensure_general_order_slot] Cancelling SELL order {farthest_order.order_id}"
-                f" priced at {farthest_order.price} (farthest from current price {current_price})."
+                f" priced at {order_comparison_price(farthest_order)} "
+                f"(farthest from current price {current_price})."
             )
             cancel_order_and_update_redis(
                 binance_order_id=farthest_order.order_id,

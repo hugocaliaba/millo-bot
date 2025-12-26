@@ -35,6 +35,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # 3) Get Binance max open algo orders limit
         # -------------------------------------------------------------
         max_open_orders = get_max_open_algo_orders(symbol=TRADE_SYMBOL)
+        max_open_orders = 2 # ONLY FOR TESTING. DELETE!
         if not max_open_orders:
             log.error("[ensure_algo_order_slot] Error: Unable to get algo orders limit from Binance.")
             raise
@@ -54,7 +55,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 5) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price =  get_price()
+        current_price = Decimal(str(get_price()))
 
         # -------------------------------------------------------------
         # 6) Find the ALGO order farthest from market price
@@ -64,16 +65,16 @@ def ensure_algo_order_slot(required_slots, new_order_price):
             log.error("[ensure_algo_order_slot] Error: Open-order limit reached but no sell orders available to cancel")
             raise
 
-        def dist(price):
-            return abs(Decimal(price) - Decimal(current_price))
-        
-        farthest_order = max(open_algo_orders, key=lambda o: dist(o.price))
+        def dist(o):
+            return abs(Decimal(str(o.stop_price)) - current_price)
+
+        farthest_order = max(open_algo_orders, key=dist)
 
         # -------------------------------------------------------------
         # 7) Compare new order distance vs farthest existing ALGO order
         # -------------------------------------------------------------
-        new_order_dist = dist(new_order_price)
-        farthest_order_dist = dist(farthest_order.price)
+        new_order_dist = abs(Decimal(str(new_order_price)) - current_price)
+        farthest_order_dist = dist(farthest_order)
 
         # -------------------------------------------------------------
         # CASE 1: New order is farther from market than the farthest existing order
@@ -84,7 +85,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
             log.info(
                 f"[ensure_algo_order_slot] The NEW order price ({new_order_price}) "
                 f"is farther from current price ({current_price}) than the farthest existing order "
-                f"({farthest_order.price})."
+                f"({farthest_order.stop_price})."
             )
             algo_order_slot_available = False
 
@@ -96,12 +97,12 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         else:
             log.info(
                 f"[ensure_algo_order_slot] The existing farthest order "
-                f"({farthest_order.price}) is farther from current price ({current_price}) "
+                f"({farthest_order.stop_price}) is farther from current price ({current_price}) "
                 f"than the NEW order price ({new_order_price})."
             )
             log.info(
                 f"[ensure_algo_order_slot] Cancelling ALGO order {farthest_order.order_id}"
-                f" priced at {farthest_order.price} (farthest from current price {current_price})."
+                f" priced at {farthest_order.stop_price} (farthest from current price {current_price})."
             )
             cancel_order_and_update_redis(
                 binance_order_id=farthest_order.order_id,

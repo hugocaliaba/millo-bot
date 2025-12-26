@@ -8,6 +8,21 @@ log = get_logger()
 
 
 def redis_save_order(order: LimitMakerSellOrder | StopLimitSellOrder, set_key: str):
+    """
+    Save an order object to Redis using a hash and track it in a Redis set.
+
+    The order is stored as a Redis hash under the key:
+        order:<order_id>
+
+    All fields of the provided order dataclass are serialized and written
+    using HSET. If an order with the same order_id already exists, its
+    fields will be overwritten with the new values (no existence check
+    is performed).
+
+    The order_id is also added to the given Redis set (set_key) using SADD.
+    This operation is idempotent and will not create duplicate entries.
+    
+    """
     try:
         raw_data = asdict(order)
         redis_data = {

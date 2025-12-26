@@ -17,28 +17,31 @@ INITIAL_DELAY_SECONDS = 2
 log = get_logger()
 
 
-async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
+async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=None, is_restore=False):
     try:
         base_balance = get_balance(BASE_ASSET)
         quote_balance = get_balance(QUOTE_ASSET)
 
         log.info(
-            f'Starting selling process. Balance before placing sell order: '
+            f'Starting LIMIT-MAKER sell process. Balance before starting: '
             f'{base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
         )
         log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
         
-        # Calculate desired sell price
-        raw_sell_price = last_buy_price * (
-            Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100')
-        )
+        # Use the provided sell price if given; otherwise calculate it using the last buy price and the sell margin
+        if price is not None:
+            raw_sell_price = price
+        else:
+            raw_sell_price = last_buy_price * (
+                Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100')
+            )
 
         # Format price and quantity
         filters = get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
 
-        formatted_quantity = format_quantity(buy_quantity, step_size)
+        formatted_quantity = format_quantity(quantity, step_size)
         formatted_price = format_price(raw_sell_price, tick_size)
 
         # Ensure we have a slot to place order
@@ -130,16 +133,22 @@ async def place_limit_maker_sell(buy_quantity, last_buy_price, buy_order_id):
                 "is_open_on_binance": False,
             }
 
-        # Save new order in Redis
-        new_order_obj = LimitMakerSellOrder(**fields)
-        new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
+        # Do not save the order in Redis when restoring the order in Binance fails
+        # due to no available order slot. In this case, the Redis data of the order should remain unchanged.
+        skip_save_order = is_restore and not general_order_slot_available
+        
+        # Save order in Redis
+        if not skip_save_order:
+            new_order_obj = LimitMakerSellOrder(**fields)
+            new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
         # Check final balances after order
         base_balance = get_balance(BASE_ASSET)
         quote_balance = get_balance(QUOTE_ASSET)
 
         log.info(
-            f'Balance after placing sell order: {base_balance} {BASE_ASSET} '
+            f'Balance after LIMIT-MAKER sell process: '
+            f'{base_balance} {BASE_ASSET} and '
             f'{quote_balance} {QUOTE_ASSET}'
         )
 

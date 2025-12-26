@@ -1,7 +1,7 @@
 from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
 from core.buy.limit_maker_order import place_limit_maker_buy
 from core.sell.execute_sell import execute_sell
-from core.sell.restore_orders import restore_cancelled_sell_orders
+from core.sell.restore_orders import restore_not_in_binance_orders
 from core.shared.orders import cancel_order, get_order
 from logs.logger_config import get_logger, COLOR_CIAN, COLOR_FIN
 from decimal import Decimal
@@ -30,8 +30,8 @@ async def handle_book_ticker(data):
         current_price = (bid + ask) / 2
         log.info(f"Current Market Price: {current_price:.2f}")
 
-        # Recolocamos ordenes de venta que cancelamos por exceder el limite de ordenes abiertas de Binance.
-        # await restore_cancelled_sell_orders(current_price)
+        # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
+        await restore_not_in_binance_orders(current_price)
 
         # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
         if is_position_active:
@@ -155,11 +155,11 @@ async def process_last_buy_order():
         order_id = last_buy_order_info.order_id
 
         if status == 'FILLED':
-            buy_quantity = Decimal(last_buy_order_info.executed_qty)
+            quantity = Decimal(last_buy_order_info.executed_qty)
             buy_price = Decimal(last_buy_order_info.price)
 
             update_last_buy_price(buy_price)
-            await execute_sell(buy_quantity, buy_price, order_id)
+            await execute_sell(quantity, buy_price, order_id)
 
         elif status == 'PARTIALLY_FILLED':
             log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
@@ -175,7 +175,7 @@ async def process_last_buy_order():
                     update_last_buy_price(buy_price)
                     log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
                     await execute_sell(
-                        buy_quantity=final_executed_qty, 
+                        quantity=final_executed_qty, 
                         last_buy_price=buy_price, 
                         buy_order_id=cancel_response.order_id
                     )
@@ -214,12 +214,12 @@ async def safe_order_cancel(order_id):
                 f"[safe_cancel_order] Order {order_id} status is {order_data.status}. "
                 f"We will update last_buy_price and place the corresponding sell order."
             )
-            buy_quantity = Decimal(order_data.executed_qty)
+            quantity = Decimal(order_data.executed_qty)
             buy_price = Decimal(order_data.price)
 
             update_last_buy_price(buy_price)
             await execute_sell(
-                buy_quantity=buy_quantity, 
+                quantity=quantity, 
                 last_buy_price=buy_price, 
                 buy_order_id=order_data.order_id
             )
@@ -238,8 +238,8 @@ async def safe_order_cancel(order_id):
                 update_last_buy_price(buy_price)
                 log.warning(f"[safe_cancel_order] We will sell the partially filled quantity: {final_executed_qty}")
                 await execute_sell(
-                    buy_quantity=final_executed_qty, 
-                    last_buy_price=buy_price, 
+                    quantity=final_executed_qty, 
+                    last_buy_price=buy_price,
                     buy_order_id=order_data.order_id
                 )
 
