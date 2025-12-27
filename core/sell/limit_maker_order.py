@@ -137,6 +137,8 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
         # due to no available order slot. In this case, the Redis data of the order should remain unchanged.
         skip_save_order = is_restore and not general_order_slot_available
         
+        new_order = None  # Initialize the return value here so it doesn't break when skip_save_order is True.
+
         # Save order in Redis
         if not skip_save_order:
             new_order_obj = LimitMakerSellOrder(**fields)

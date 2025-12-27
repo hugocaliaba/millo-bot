@@ -12,13 +12,14 @@ log = get_logger()
 is_position_active = False  # True si hemos comprado y estamos esperando la venta.
 last_buy_price = None   # Precio de la ultima compra.
 last_buy_order_info = None  # La informacion de la ultima orden de compra que pusimos (BUY NEW).
+last_seen_price = None  # Último precio recibido por el socket
 
 
 async def handle_book_ticker(data):
     """
     Handle incoming book ticker data.
     """
-    global is_position_active, last_buy_price, last_buy_order_info
+    global is_position_active, last_buy_price, last_buy_order_info, last_seen_price
 
     try:
         if not data or not hasattr(data, 'b') or not hasattr(data, 'a'):
@@ -28,7 +29,14 @@ async def handle_book_ticker(data):
         bid = Decimal(data.b)
         ask = Decimal(data.a)
         current_price = (bid + ask) / 2
-        log.info(f"Current Market Price: {current_price:.2f}")
+
+        # Skip processing if price did not change
+        if last_seen_price is not None and current_price == last_seen_price:
+            return
+
+        # Update last seen price
+        last_seen_price = current_price
+        log.info(f"Current Market Price: {current_price}")
 
         # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
         await restore_not_in_binance_orders(current_price)

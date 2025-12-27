@@ -33,7 +33,7 @@ SELL_MARGIN = 0.7
 # Example: Last buy price = 95,000 USDT, PRICE_CHANGE_THRESHOLD = 0.15 (%)
 # - If price rises to 95,142.5 → we rebuy
 # - If price drops to 94,857.5 → we rebuy
-PRICE_CHANGE_THRESHOLD = 0.1
+PRICE_CHANGE_THRESHOLD = 0.05
 
 # Percentage added to the sell price after each "would match and take" rejection.
 # We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
