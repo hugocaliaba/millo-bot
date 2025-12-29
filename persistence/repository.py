@@ -66,6 +66,7 @@ def redis_get_order(order_id: str) -> dict | None:
         data = redis_client.hgetall(key)
 
         if not data:
+            log.error(f"[redis_update_order] Error: Order {order_id} not found in Redis.")
             return None
 
         # Convert special fields
@@ -98,7 +99,7 @@ def redis_update_order(order_id: str, field: str, value):
         # Load the order hash first to ensure it exists
         data = redis_client.hgetall(key)
         if not data:
-            log.error(f"[redis_update_order] Order {order_id} not found in Redis.")
+            log.error(f"[redis_update_order] Error: Order {order_id} not found in Redis.")
             return None
 
         # Redis stores only strings → convert the value

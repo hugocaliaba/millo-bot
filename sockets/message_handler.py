@@ -39,7 +39,7 @@ async def handle_book_ticker(data):
         log.info(f"Current Market Price: {current_price}")
 
         # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
-        await restore_not_in_binance_orders(current_price)
+        # await restore_not_in_binance_orders(current_price)
 
         # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
         if is_position_active:
@@ -60,9 +60,9 @@ async def handle_book_ticker(data):
 
         # Si es la primera compra o el precio se movió lo suficiente, compramos. 
         if is_first_buy or price_moved_enough:
-            log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")                    
+            log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")
             is_position_active = True # Bloqueamos cualquier otra compra.
-            last_buy_order_info = place_limit_maker_buy(current_price) # Lanzamos la tarea para comprar
+            last_buy_order_info = await place_limit_maker_buy(current_price) # Lanzamos la tarea para comprar
 
             # Si last_order_info es None significa que la orden de compra no se coloco. 
             # Desbloqueamos para que pueda volver a intentar poner otra.
@@ -113,7 +113,7 @@ async def wait_for_order_completion(order_id):
     order_data = None
 
     while waited < MAX_WAIT_SECONDS:
-        order_data = get_order(order_id=order_id)
+        order_data = await get_order(order_id=order_id)
 
         if order_data is None:
             log.error(f"[wait_for_order_completion] Order {order_id} could not be fetched. Retrying...")
@@ -211,11 +211,11 @@ async def safe_order_cancel(order_id):
       - The last buy price is updated correctly.
       - A corresponding limit sell order is placed for the filled or partially filled quantity.
     """
-    cancel_response = cancel_order(order_id)
+    cancel_response = await cancel_order(order_id)
 
     if (not cancel_response):
         log.warning(f"[safe_cancel_order] Unable to cancel buy order {order_id}. Getting order data...")
-        order_data = get_order(order_id=order_id)
+        order_data = await get_order(order_id=order_id)
         
         if (order_data and order_data.status == 'FILLED'):
             log.warning(

@@ -5,6 +5,7 @@ from config import (
 )
 from core.shared.client import client
 from utils.binance_format import get_filters, format_price, format_quantity
+from utils.api_response import get_result_or_raise
 from persistence.models import StopLimitSellOrder
 from persistence.repository import redis_save_order
 from utils.order_ids import build_sl_id
@@ -27,8 +28,8 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """
     try:
-        base_balance = get_balance(BASE_ASSET)
-        quote_balance = get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
             f"Starting STOP-LIMIT sell process. Balance before starting: "
@@ -39,7 +40,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         # ---------------------------------------------------------
         # 1. BASE CALCULATIONS
         # ---------------------------------------------------------
-        # Stop price trigger: percentage below last buy price. 
+        # Stop price trigger: percentage below last buy price.
         # Use the provided stop price if given; otherwise calculate it using the last buy price and the sell margin.
         if price is not None:
             base_stop_price = stop_price
@@ -56,8 +57,8 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
             base_limit_price = base_stop_price * (
                 Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
             )
-        
-        filters = get_filters(TRADE_SYMBOL)
+
+        filters = await get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
 
@@ -68,7 +69,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         # ---------------------------------------------------------
         # 2. ENSURE WE HAVE A SLOT TO PLACE THE ORDER
         # ---------------------------------------------------------
-        general_order_slot_available = ensure_general_order_slot(
+        general_order_slot_available = await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
             new_order_price=formatted_stop_price
@@ -77,7 +78,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         algo_order_slot_available = None # Initialize variable here so it doesn't break later when general_order_slot_available is False.
 
         if (general_order_slot_available):
-            algo_order_slot_available = ensure_algo_order_slot(
+            algo_order_slot_available = await ensure_algo_order_slot(
                 required_slots=REQUIRED_SLOTS,
                 new_order_price=formatted_stop_price
             )
@@ -107,7 +108,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                             f"Limit: {formatted_limit_price} | Qty: {formatted_quantity} "
                         )
 
-                        response = client.rest_api.new_order(
+                        response = await client.websocket_api.order_place(
                             symbol=TRADE_SYMBOL,
                             side="SELL",
                             type="STOP_LOSS_LIMIT",
@@ -119,7 +120,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                             new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                         )
 
-                        response_data = response.data()
+                        response_data = get_result_or_raise(response)
                         log.info(
                             f"[place_stop_limit_sell] STOP-LIMIT order placed successfully. "
                             f"Binance Order ID: {response_data.order_id}"
@@ -145,8 +146,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                         # ---------------------------------------------------------
                         # SPECIAL CASE: Stop price would trigger immediately
                         # → Increase SL distance further away from price.
+                        # → Binance error code: 2010
                         # ---------------------------------------------------------
-                        if "trigger immediately" in error_msg:
+                        if "trigger immediately"  in error_msg or "2010" in error_msg:
                             adjustment_percent += Decimal(str(SL_ADJUST_PERCENT_PER_RETRY))
 
                             # Recalculate with deeper SL
@@ -181,7 +183,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                 "symbol": response_data.symbol,
                 "type": response_data.type,
                 "price": response_data.price,
-                "stop_price": response_data.additional_properties.get("stopPrice"),
+                "stop_price": formatted_stop_price, # Binance websocket API doesn't return this value in the response
                 "quantity": response_data.orig_qty,
                 "is_open_on_binance": True,
             }
@@ -209,8 +211,8 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         # ---------------------------------------------------------
         # 5. LOG BALANCES AFTER PLACING ORDER
         # ---------------------------------------------------------
-        base_balance = get_balance(BASE_ASSET)
-        quote_balance = get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
             f"Balance after STOP-LIMIT sell process: "

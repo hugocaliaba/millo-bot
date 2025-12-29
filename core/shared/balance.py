@@ -4,15 +4,20 @@ from core.shared.client import client  # Your new Spot client instance
 
 log = get_logger()
 
-def get_balance(asset: str) -> Decimal | None:
+async def get_balance(asset: str) -> Decimal | None:
     try:
-        response = client.rest_api.get_account()
-        account_info = response.data()  # This is already an object
+        response = await client.websocket_api.account_status()
+        account_info = response.data()
 
-        # Access balances attribute directly
-        for b in account_info.balances:  # <- not account_info.get("balances")
-            if b.asset == asset:          # <- b.asset instead of b["asset"]
-                return Decimal(b.free)    # <- b.free instead of b["free"]
+        # WebSocket API has nested structure: response -> result -> balances
+        if not account_info.result or not account_info.result.balances:
+            log.error(f"[get_balance] No balances returned from API")
+            return None
+
+        # Access balances attribute from result
+        for b in account_info.result.balances:
+            if b.asset == asset:
+                return Decimal(b.free)
 
         log.warning(f"[get_balance] Asset {asset} not found in account.")
         return None

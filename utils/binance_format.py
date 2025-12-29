@@ -1,17 +1,27 @@
 from core.shared.client import client
 from decimal import Decimal
 from logs.logger_config import get_logger
+import asyncio
 
 log = get_logger()
 
 
-def get_filters(symbol):
+async def get_filters(symbol):
     """
     Retrieves Binance filters and returns consistent Decimals
     for tickSize, stepSize, minQty, and minNotional.
+
+    NOTE: Uses REST API instead of WebSocket API because exchange_info
+    has complex nested filter structures that the WebSocket SDK doesn't
+    deserialize properly (all actual_instance fields are None).
     """
     try:
-        response = client.rest_api.exchange_info(symbol=symbol)
+        # Use REST API for exchange_info (reference data)
+        # Run in thread pool to avoid blocking the event loop
+        response = await asyncio.to_thread(
+            client.rest_api.exchange_info,
+            symbol=symbol
+        )
         data = response.data()
         symbols = data.symbols
 
@@ -35,7 +45,7 @@ def get_filters(symbol):
                 lot_size_filter = inst
             elif inst.filter_type == "NOTIONAL":
                 min_notional_filter = inst
-        
+
         if not price_filter or not lot_size_filter or not min_notional_filter:
             log.error(f"[get_filters] Missing filters for {symbol}")
             return None

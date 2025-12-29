@@ -1,4 +1,3 @@
 python-dotenv==1.0.1
-binance-connector==3.12.0
 binance-sdk-spot==5.0.0
 redis==7.1.0

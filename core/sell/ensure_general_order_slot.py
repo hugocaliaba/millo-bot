@@ -3,13 +3,14 @@ from config import TRADE_SYMBOL
 from logs.logger_config import get_logger
 from core.shared.price import get_price
 from core.shared.orders import cancel_order, get_max_open_orders
+from utils.api_response import get_result_or_raise
 from persistence.repository import redis_update_order
 from decimal import Decimal
 
 log = get_logger()
 
 
-def ensure_general_order_slot(required_slots, new_order_side, new_order_price=None):
+async def ensure_general_order_slot(required_slots, new_order_side, new_order_price=None):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
@@ -19,14 +20,14 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         # 1) Get current open orders
         # -------------------------------------------------------------
-        response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
-        open_orders = response.data()    
+        response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
+        open_orders = get_result_or_raise(response)
         current_open_count = len(open_orders)
 
         # -------------------------------------------------------------
         # 2) Get Binance max open orders limit
         # -------------------------------------------------------------
-        max_open_orders = get_max_open_orders(symbol=TRADE_SYMBOL)
+        max_open_orders = await get_max_open_orders(symbol=TRADE_SYMBOL)
         max_open_orders = 4 # ONLY FOR TESTING. DELETE!
         if not max_open_orders:
             log.error("[ensure_general_order_slot] Error: Unable to get orders limit from Binance.")
@@ -47,7 +48,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # -------------------------------------------------------------
         # 4) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price = Decimal(str(get_price()))
+        current_price = Decimal(str(await get_price()))
 
         # -------------------------------------------------------------
         # 5) Extract SELL orders (including stop-loss orders)
@@ -80,7 +81,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         # No matter what, always cancel the farthest_order in binance and update is_open_on_binance = False in Redis.
         # -------------------------------------------------------------
         if new_order_side == "BUY":
-            cancel_order_and_update_redis(
+            await cancel_order_and_update_redis(
                 binance_order_id=farthest_order.order_id,
                 client_order_id=farthest_order.client_order_id,
                 required_slots=required_slots
@@ -122,7 +123,7 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
                 f" priced at {order_comparison_price(farthest_order)} "
                 f"(farthest from current price {current_price})."
             )
-            cancel_order_and_update_redis(
+            await cancel_order_and_update_redis(
                 binance_order_id=farthest_order.order_id,
                 client_order_id=farthest_order.client_order_id,
                 required_slots=required_slots
@@ -135,8 +136,8 @@ def ensure_general_order_slot(required_slots, new_order_side, new_order_price=No
         raise
 
 
-def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
-    cancel_response = cancel_order(binance_order_id)
+async def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
+    cancel_response = await cancel_order(binance_order_id)
 
     if cancel_response:
         log.info(
@@ -144,7 +145,7 @@ def cancel_order_and_update_redis(binance_order_id, client_order_id, required_sl
             f" {required_slots} Slots freed."
         )
         redis_update_order(
-            order_id=client_order_id, 
-            field="is_open_on_binance", 
+            order_id=client_order_id,
+            field="is_open_on_binance",
             value=False
         )

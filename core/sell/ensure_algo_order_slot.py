@@ -3,13 +3,14 @@ from config import TRADE_SYMBOL
 from logs.logger_config import get_logger
 from core.shared.price import get_price
 from core.shared.orders import cancel_order, get_max_open_algo_orders
+from utils.api_response import get_result_or_raise
 from persistence.repository import redis_update_order
 from decimal import Decimal
 
 log = get_logger()
 
 
-def ensure_algo_order_slot(required_slots, new_order_price):
+async def ensure_algo_order_slot(required_slots, new_order_price):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
@@ -19,8 +20,8 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 1) Get current open orders
         # -------------------------------------------------------------
-        response = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
-        open_orders = response.data()
+        response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
+        open_orders = get_result_or_raise(response)
 
         # -------------------------------------------------------------
         # 2) Get only algo orders
@@ -34,7 +35,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 3) Get Binance max open algo orders limit
         # -------------------------------------------------------------
-        max_open_orders = get_max_open_algo_orders(symbol=TRADE_SYMBOL)
+        max_open_orders = await get_max_open_algo_orders(symbol=TRADE_SYMBOL)
         max_open_orders = 2 # ONLY FOR TESTING. DELETE!
         if not max_open_orders:
             log.error("[ensure_algo_order_slot] Error: Unable to get algo orders limit from Binance.")
@@ -55,7 +56,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 5) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price = Decimal(str(get_price()))
+        current_price = Decimal(str(await get_price()))
 
         # -------------------------------------------------------------
         # 6) Find the ALGO order farthest from market price
@@ -104,7 +105,7 @@ def ensure_algo_order_slot(required_slots, new_order_price):
                 f"[ensure_algo_order_slot] Cancelling ALGO order {farthest_order.order_id}"
                 f" priced at {farthest_order.stop_price} (farthest from current price {current_price})."
             )
-            cancel_order_and_update_redis(
+            await cancel_order_and_update_redis(
                 binance_order_id=farthest_order.order_id,
                 client_order_id=farthest_order.client_order_id,
                 required_slots=required_slots
@@ -117,8 +118,8 @@ def ensure_algo_order_slot(required_slots, new_order_price):
         raise
 
 
-def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
-    cancel_response = cancel_order(binance_order_id)
+async def cancel_order_and_update_redis(binance_order_id, client_order_id, required_slots):
+    cancel_response = await cancel_order(binance_order_id)
 
     if cancel_response:
         log.info(

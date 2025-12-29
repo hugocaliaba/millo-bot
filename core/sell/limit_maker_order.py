@@ -2,6 +2,7 @@ from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_
 from core.shared.client import client
 from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from utils.binance_format import get_filters, format_price, format_quantity
+from utils.api_response import get_result_or_raise
 from utils.order_ids import build_tp_id
 from persistence.models import LimitMakerSellOrder
 from persistence.repository import redis_save_order
@@ -19,15 +20,15 @@ log = get_logger()
 
 async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=None, is_restore=False):
     try:
-        base_balance = get_balance(BASE_ASSET)
-        quote_balance = get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
             f'Starting LIMIT-MAKER sell process. Balance before starting: '
             f'{base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
         )
         log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
-        
+
         # Use the provided sell price if given; otherwise calculate it using the last buy price and the sell margin
         if price is not None:
             raw_sell_price = price
@@ -37,7 +38,7 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
             )
 
         # Format price and quantity
-        filters = get_filters(TRADE_SYMBOL)
+        filters = await get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
 
@@ -45,7 +46,7 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
         formatted_price = format_price(raw_sell_price, tick_size)
 
         # Ensure we have a slot to place order
-        general_order_slot_available = ensure_general_order_slot(
+        general_order_slot_available = await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
             new_order_price=formatted_price,
@@ -64,7 +65,7 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
                         f"Placing LIMIT SELL. Price: {current_price} Qty: {formatted_quantity}"
                     )
 
-                    response = client.rest_api.new_order(
+                    response = await client.websocket_api.order_place(
                         symbol=TRADE_SYMBOL,
                         side="SELL",
                         type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
@@ -73,8 +74,8 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
                         new_client_order_id=build_tp_id(buy_order_id),
                         new_order_resp_type="FULL" # Tell Binance to respond with the full order details.
                     )
+                    response_data = get_result_or_raise(response)
 
-                    response_data = response.data()
                     log.info(f"[REQUEST RESPONSE] SELL order placed successfully. ID: {response_data.order_id}")
                     break  # Successful, exit retry loop.
 
@@ -97,7 +98,8 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
 
                     # Increase the price when Binance rejects the order because it would be a taker.
                     # We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
-                    if "immediately match and take" in error_msg:
+                    # Binance error code → 2010
+                    if "immediately match and take" in error_msg or '2010' in error_msg:
                         increment_factor = Decimal("1") + (Decimal(str(SELL_PRICE_INCREMENT)) / Decimal("100"))
                         new_raw_price = Decimal(current_price) * increment_factor
                         current_price = format_price(new_raw_price, tick_size)
@@ -145,8 +147,8 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
             new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
         # Check final balances after order
-        base_balance = get_balance(BASE_ASSET)
-        quote_balance = get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
             f'Balance after LIMIT-MAKER sell process: '

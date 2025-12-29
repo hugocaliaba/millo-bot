@@ -1,6 +1,7 @@
 from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
 from core.shared.balance import get_balance
 from utils.binance_format import get_filters, format_price, format_quantity
+from utils.api_response import get_result_or_raise
 from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from decimal import Decimal
 from logs.logger_config import get_logger
@@ -12,10 +13,10 @@ INITIAL_BALANCE = None
 REQUIRED_SLOTS = 1
 
 
-def place_limit_maker_buy(price):
+async def place_limit_maker_buy(price):
     try:
-        quote_balance = get_balance(QUOTE_ASSET)
-        base_balance = get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
 
         if quote_balance is None or base_balance is None:
             log.error("[place_limit_maker_buy] Error: Balance returned None. Skipping buy.")
@@ -29,7 +30,7 @@ def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 1) Determine quantity to buy
         # -----------------------------------------------
-        quantity_raw = get_quantity_raw(price)
+        quantity_raw = await get_quantity_raw(price)
 
         if quantity_raw is None or quantity_raw <= 0:
             log.error("[place_limit_maker_buy] Error: Invalid quantity to buy → skipping.")
@@ -50,7 +51,7 @@ def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 3) Get Binance filters
         # -----------------------------------------------
-        filters = get_filters(TRADE_SYMBOL)
+        filters = await get_filters(TRADE_SYMBOL)
         if filters is None:
             log.error("[place_limit_maker_buy] Error: filters are None. Skipping buy.")
             return None
@@ -70,8 +71,8 @@ def place_limit_maker_buy(price):
         # 4) Determine price
         # -----------------------------------------------
         # Get best BID to place maker order
-        response = client.rest_api.depth(symbol=TRADE_SYMBOL, limit=5)
-        orderbook = response.data()
+        response = await client.websocket_api.depth(symbol=TRADE_SYMBOL, limit=5)
+        orderbook = get_result_or_raise(response)
         best_bid = Decimal(orderbook.bids[0][0])
 
         raw_limit_price = best_bid * 1  # Adjust multiplier if desired
@@ -94,7 +95,7 @@ def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 6) Ensure we have a slot to place order
         # -----------------------------------------------
-        ensure_general_order_slot(
+        await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
             new_order_side="BUY"
         )
@@ -106,20 +107,20 @@ def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 7) Send order to Binance
         # -----------------------------------------------
-        response = client.rest_api.new_order(
+        response = await client.websocket_api.order_place(
             symbol=TRADE_SYMBOL,
             side="BUY",
             type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
             quantity=str(quantity),
             price=str(limit_price)
         )
-        order = response.data()
+        order = get_result_or_raise(response)
 
         log.info(f"[REQUEST TO API] BUY ORDER {order.order_id} PLACED.")
 
         # Show updated balances
-        quote_balance = get_balance(QUOTE_ASSET)
-        base_balance = get_balance(BASE_ASSET)
+        quote_balance = await get_balance(QUOTE_ASSET)
+        base_balance = await get_balance(BASE_ASSET)
         log.info(
             f"Balance after buying: {quote_balance} {QUOTE_ASSET} "
             f"{base_balance} {BASE_ASSET}"
@@ -132,12 +133,12 @@ def place_limit_maker_buy(price):
         return None
     
 
-def get_quantity_raw(price):
+async def get_quantity_raw(price):
     try:
         price = Decimal(str(price))
 
         # Obtener balance base
-        balance_base = get_balance_base()
+        balance_base = await get_balance_base()
         if balance_base is None:
             log.error("[get_quantity_raw] ERROR: base balance is None. Skipping.")
             return None
@@ -155,10 +156,10 @@ def get_quantity_raw(price):
         return None
 
 
-def get_balance_base():
+async def get_balance_base():
     try:
         global INITIAL_BALANCE
-        current_balance = get_balance(QUOTE_ASSET)
+        current_balance = await get_balance(QUOTE_ASSET)
         
         # Asignar balance inicial la primera vez
         if INITIAL_BALANCE is None:

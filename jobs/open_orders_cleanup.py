@@ -22,8 +22,8 @@ async def open_orders_cleanup_job():
     # --------------------------------------------------------
     # 1) Get open SELL orders from Binance
     # --------------------------------------------------------
-    open_orders_resp = client.rest_api.get_open_orders(symbol=TRADE_SYMBOL)
-    open_orders = open_orders_resp.data()
+    open_orders_resp = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
+    open_orders = open_orders_resp.data().result  # WebSocket API: access .result for actual data
 
     open_sell_orders = [o for o in open_orders if getattr(o, "side", None) == "SELL"]
     binance_open_ids = {order.client_order_id for order in open_sell_orders}
@@ -109,7 +109,7 @@ async def open_orders_cleanup_job():
                 continue
 
             # Cancel opposite order in Binance
-            cancel_response = cancel_order(binance_id)
+            cancel_response = await cancel_order(binance_id)
             if cancel_response:
                 if opposite_id.startswith("TP--"):
                     redis_delete_order(opposite_id, REDIS_TP_KEY)
