@@ -67,7 +67,20 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         formatted_limit_price = format_price(base_limit_price, tick_size)
 
         # ---------------------------------------------------------
-        # 2. ENSURE WE HAVE A SLOT TO PLACE THE ORDER
+        # 2. MIN NOTIONAL FILTER CHECK
+        # ---------------------------------------------------------
+        min_notional = Decimal(filters["minNotional"])
+        order_value = Decimal(formatted_quantity) * Decimal(formatted_limit_price)
+
+        if order_value < min_notional:
+            log.error(
+                f"[place_stop_limit_sell] Order value {order_value} {QUOTE_ASSET} "
+                f"is less than minNotional {min_notional}. Skipping."
+            )
+            return None
+
+        # ---------------------------------------------------------
+        # 3. ENSURE WE HAVE A SLOT TO PLACE THE ORDER
         # ---------------------------------------------------------
         general_order_slot_available = await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
@@ -85,7 +98,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
 
             if (algo_order_slot_available):
             # ---------------------------------------------------------
-            # 3. API CALL WITH RETRY LOGIC
+            # 4. API CALL WITH RETRY LOGIC
             # ---------------------------------------------------------
                 attempts = 0
                 delay = INITIAL_DELAY_SECONDS
@@ -173,7 +186,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                         delay *= 2  # exponential backoff
 
         # ---------------------------------------------------------
-        # 4. SAVE ORDER TO REDIS
+        # 5. SAVE ORDER TO REDIS
         # ---------------------------------------------------------
         # Build fields depending on whether the Binance order was actually placed
         if general_order_slot_available and algo_order_slot_available:
@@ -209,7 +222,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
             new_order = redis_save_order(new_order_obj, REDIS_SL_KEY)
 
         # ---------------------------------------------------------
-        # 5. LOG BALANCES AFTER PLACING ORDER
+        # 6. LOG BALANCES AFTER PLACING ORDER
         # ---------------------------------------------------------
         base_balance = await get_balance(BASE_ASSET)
         quote_balance = await get_balance(QUOTE_ASSET)

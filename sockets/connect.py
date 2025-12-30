@@ -1,5 +1,5 @@
 from config import TRADE_SYMBOL
-from sockets.message_handler import handle_book_ticker
+from sockets.message_handler import handle_price_update
 from core.shared.client import client
 from logs.logger_config import get_logger
 import asyncio
@@ -21,7 +21,7 @@ async def connect_trade_socket():
             log.info("Connecting to Binance trade socket...")
             connection = await client.websocket_streams.create_connection()
             stream = await connection.book_ticker(symbol=TRADE_SYMBOL)
-            stream.on("message", lambda msg: asyncio.create_task(handle_book_ticker(msg)))
+            stream.on("message", lambda msg: asyncio.create_task(handle_price_update(msg)))
 
             log.info("Connected to trade socket! Listening for book ticker updates...")
             reconnect_delay = 1  # reset backoff on successful connection

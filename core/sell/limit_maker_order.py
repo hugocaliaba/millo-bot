@@ -45,6 +45,19 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
         formatted_quantity = format_quantity(quantity, step_size)
         formatted_price = format_price(raw_sell_price, tick_size)
 
+        # ---------------------------------------------------------
+        # MIN NOTIONAL FILTER CHECK
+        # ---------------------------------------------------------
+        min_notional = Decimal(filters["minNotional"])
+        order_value = Decimal(formatted_quantity) * Decimal(formatted_price)
+
+        if order_value < min_notional:
+            log.error(
+                f"[place_limit_maker_sell] Order value {order_value} {QUOTE_ASSET} "
+                f"is less than minNotional {min_notional}. Skipping."
+            )
+            return None
+
         # Ensure we have a slot to place order
         general_order_slot_available = await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,

@@ -1,7 +1,6 @@
-from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, STOP_LOSS, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
+from config import BASE_ASSET, PRICE_CHANGE_THRESHOLD, QUOTE_ASSET, MAX_WAIT_SECONDS, POLL_INTERVAL_SECONDS
 from core.buy.limit_maker_order import place_limit_maker_buy
 from core.sell.execute_sell import execute_sell
-from core.sell.restore_orders import restore_not_in_binance_orders
 from core.shared.orders import cancel_order, get_order
 from logs.logger_config import get_logger, COLOR_CIAN, COLOR_FIN
 from decimal import Decimal
@@ -13,9 +12,10 @@ is_position_active = False  # True si hemos comprado y estamos esperando la vent
 last_buy_price = None   # Precio de la ultima compra.
 last_buy_order_info = None  # La informacion de la ultima orden de compra que pusimos (BUY NEW).
 last_seen_price = None  # Último precio recibido por el socket
+price_update_lock = asyncio.Lock()  # Prevents race conditions when processing price updates
 
 
-async def handle_book_ticker(data):
+async def handle_price_update(data):
     """
     Handle incoming book ticker data.
     """
@@ -25,73 +25,85 @@ async def handle_book_ticker(data):
         if not data or not hasattr(data, 'b') or not hasattr(data, 'a'):
             log.info(f"[TRADE SOCKET] Invalid message received: {data}")
             return
-        
+
         bid = Decimal(data.b)
         ask = Decimal(data.a)
         current_price = (bid + ask) / 2
 
-        # Skip processing if price did not change
-        if last_seen_price is not None and current_price == last_seen_price:
-            return
-
-        # Update last seen price
-        last_seen_price = current_price
-        log.info(f"Current Market Price: {current_price}")
-
-        # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
-        # await restore_not_in_binance_orders(current_price)
-
-        # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
-        if is_position_active:
-            log.info(f"{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
-            return
-
-        # ------- Lógica de Compra ---------- #
-
-        is_first_buy = last_buy_price is None
-        price_moved_enough = False
-        
-        if last_buy_price is not None:
-            # Calculamos el cambio porcentual
-            price_change = abs(current_price - last_buy_price) / last_buy_price * Decimal('100')
-            
-            # Verificamos si el cambio supera el umbral
-            price_moved_enough = price_change >= Decimal(str(PRICE_CHANGE_THRESHOLD))
-
-        # Si es la primera compra o el precio se movió lo suficiente, compramos. 
-        if is_first_buy or price_moved_enough:
-            log.info(f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. Other BUY oportunities blocked till filled.")
-            is_position_active = True # Bloqueamos cualquier otra compra.
-            last_buy_order_info = await place_limit_maker_buy(current_price) # Lanzamos la tarea para comprar
-
-            # Si last_order_info es None significa que la orden de compra no se coloco. 
-            # Desbloqueamos para que pueda volver a intentar poner otra.
-            if last_buy_order_info == None:
-                is_position_active = False
+        # --------- LOCKED SECTION (state decisions only) --------- #
+        async with price_update_lock:
+            # Skip processing if price did not change
+            if last_seen_price is not None and current_price == last_seen_price:
                 return
-            
-            buy_order_id = last_buy_order_info.order_id
-            await asyncio.sleep(2) # Wait so the order we will monitor exists.
-            last_buy_order_info = await wait_for_order_completion(buy_order_id)
 
-            # Si last_order_info es None aqui, significa que hubo un error al obtener los datos actualizados de la orden.
-            # Por las dudas, cancelamos la orden (si existe) y desbloqueamos para pueda volver a intentar poner otra.
-            if last_buy_order_info == None:
-                await safe_order_cancel(buy_order_id)
-                is_position_active = False
+            # Update last seen price
+            last_seen_price = current_price
+            log.info(f"Current Market Price: {current_price}")
+
+            # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
+            # await restore_not_in_binance_orders(current_price)
+
+            # Si ya tenemos una BUY NEW, no hacemos nada más hasta que sea FILLED.
+            if is_position_active:
+                log.info(f"{COLOR_CIAN}[TRADE SOCKET] Waiting for last buy to fill...{COLOR_FIN}")
                 return
-            
-            await process_last_buy_order()
-            
-        else:
-            # Mensaje de estado mientras esperamos una oportunidad
+
+            # ------- Lógica de Compra ---------- #
+
+            is_first_buy = last_buy_price is None
+            price_moved_enough = False
+
+            if last_buy_price is not None:
+                # Calculamos el cambio porcentual
+                price_change = abs(current_price - last_buy_price) / last_buy_price * Decimal('100')
+
+                # Verificamos si el cambio supera el umbral
+                price_moved_enough = price_change >= Decimal(str(PRICE_CHANGE_THRESHOLD))
+
+            # Si es la primera compra o el precio se movió lo suficiente, compramos.
+            if not (is_first_buy or price_moved_enough):
+                log.info(
+                    f"{COLOR_CIAN}Waiting for price to move {PRICE_CHANGE_THRESHOLD}% "
+                    f"from last buy price: {float(last_buy_price):.2f} {BASE_ASSET}{COLOR_FIN}"
+                )
+                return
+
             log.info(
-                f"{COLOR_CIAN}Waiting for price to move {PRICE_CHANGE_THRESHOLD}% "
-                f"from last buy price: {float(last_buy_price):.2f} {BASE_ASSET}{COLOR_FIN}"
+                f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. "
+                f"Other BUY oportunities blocked till filled."
             )
+
+            # Bloqueamos cualquier otra compra.
+            is_position_active = True
+
+        # --------- UNLOCKED SECTION (slow / network ops) --------- #
+
+        last_buy_order_info = await place_limit_maker_buy(current_price)
+
+        # Si last_order_info es None significa que la orden de compra no se coloco.
+        # Desbloqueamos para que pueda volver a intentar poner otra.
+        if last_buy_order_info is None:
+            async with price_update_lock:
+                is_position_active = False
+            return
+
+        buy_order_id = last_buy_order_info.order_id
+        await asyncio.sleep(2)  # Wait so the order we will monitor exists.
+        last_buy_order_info = await wait_for_order_completion(buy_order_id)
+
+        # Si last_order_info es None aqui, significa que hubo un error al obtener los datos actualizados de la orden.
+        # Por las dudas, cancelamos la orden (si existe) y desbloqueamos para pueda volver a intentar poner otra.
+        if last_buy_order_info is None:
+            await safe_order_cancel(buy_order_id)
+            async with price_update_lock:
+                is_position_active = False
+            return
+
+        await process_last_buy_order()
 
     except Exception as e:
         log.error(f"[TRADE SOCKET] Error in handle_book_ticker: {e}")
+
 
 
 async def wait_for_order_completion(order_id):
