@@ -1,6 +1,6 @@
 from config import (
     TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET,
-    STOP_LOSS_PERCENT, SL_LIMIT_OFFSET, SL_ADJUST_PERCENT_PER_RETRY,
+    STOP_LOSS_PERCENT, SL_LIMIT_OFFSET, RETRY_PRICE_ADJUSTMENT_PERCENT,
     REDIS_SL_KEY
 )
 from core.shared.client import client
@@ -19,7 +19,7 @@ import asyncio
 log = get_logger()
 
 REQUIRED_SLOTS = 1  # STOP_LIMIT creates 1 order
-MAX_RETRIES = 5
+MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 
@@ -32,10 +32,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
-            f"Starting STOP-LIMIT sell process. Balance before starting: "
-            f"{base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}"
+            f"Starting STOP-LIMIT sell process for buy order {buy_order_id}. "
+            f"Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}"
         )
-        log.info(f"We will sell what we bought in Buy Order {buy_order_id}")
 
         # ---------------------------------------------------------
         # 1. BASE CALCULATIONS
@@ -162,7 +161,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                         # → Binance error code: 2010
                         # ---------------------------------------------------------
                         if "trigger immediately"  in error_msg or "2010" in error_msg:
-                            adjustment_percent += Decimal(str(SL_ADJUST_PERCENT_PER_RETRY))
+                            adjustment_percent += Decimal(str(RETRY_PRICE_ADJUSTMENT_PERCENT))
 
                             # Recalculate with deeper SL
                             current_stop_price = last_buy_price * (
@@ -175,7 +174,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
 
                             log.warning(
                                 f"[place_stop_limit_sell] Binance rejected SL as too close. "
-                                f"Increasing SL distance by {SL_ADJUST_PERCENT_PER_RETRY}% "
+                                f"Increasing SL distance by {RETRY_PRICE_ADJUSTMENT_PERCENT}% "
                                 f"(total adj: {adjustment_percent}%). "
                                 f"New stop: {format_price(current_stop_price, tick_size)} | "
                                 f"New limit: {format_price(current_limit_price, tick_size)}"
@@ -183,7 +182,6 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
 
                         # Wait and retry
                         await asyncio.sleep(delay)
-                        delay *= 2  # exponential backoff
 
         # ---------------------------------------------------------
         # 5. SAVE ORDER TO REDIS

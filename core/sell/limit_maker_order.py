@@ -1,4 +1,4 @@
-from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY, SELL_PRICE_INCREMENT
+from config import SELL_MARGIN, TRADE_SYMBOL, QUOTE_ASSET, BASE_ASSET, REDIS_TP_KEY, RETRY_PRICE_ADJUSTMENT_PERCENT
 from core.shared.client import client
 from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from utils.binance_format import get_filters, format_price, format_quantity
@@ -12,7 +12,7 @@ from decimal import Decimal
 import asyncio
 
 REQUIRED_SLOTS = 1
-MAX_RETRIES = 5
+MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 log = get_logger()
@@ -24,10 +24,9 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
         quote_balance = await get_balance(QUOTE_ASSET)
 
         log.info(
-            f'Starting LIMIT-MAKER sell process. Balance before starting: '
-            f'{base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
+            f'Starting LIMIT-MAKER sell process for buy order {buy_order_id}. '
+            f'Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
         )
-        log.info(f'We will sell what we bought in Buy Order {buy_order_id}')
 
         # Use the provided sell price if given; otherwise calculate it using the last buy price and the sell margin
         if price is not None:
@@ -113,17 +112,16 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
                     # We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
                     # Binance error code → 2010
                     if "immediately match and take" in error_msg or '2010' in error_msg:
-                        increment_factor = Decimal("1") + (Decimal(str(SELL_PRICE_INCREMENT)) / Decimal("100"))
+                        increment_factor = Decimal("1") + (Decimal(str(RETRY_PRICE_ADJUSTMENT_PERCENT)) / Decimal("100"))
                         new_raw_price = Decimal(current_price) * increment_factor
                         current_price = format_price(new_raw_price, tick_size)
 
                         log.warning(
-                            f"[place_limit_sell] Increasing sell price by {SELL_PRICE_INCREMENT}% → "
+                            f"[place_limit_sell] Increasing sell price by {RETRY_PRICE_ADJUSTMENT_PERCENT}% → "
                             f"New price: {current_price}"
                         )
 
                     await asyncio.sleep(delay)
-                    delay *= 2  # exponential backoff
         # =======================================================================
 
         # Build fields depending on whether the Binance order was actually placed

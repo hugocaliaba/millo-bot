@@ -17,7 +17,7 @@ price_update_lock = asyncio.Lock()  # Prevents race conditions when processing p
 
 async def handle_price_update(data):
     """
-    Handle incoming book ticker data.
+    Handle incoming market price updates.
     """
     global is_position_active, last_buy_price, last_buy_order_info, last_seen_price
 
@@ -38,7 +38,7 @@ async def handle_price_update(data):
 
             # Update last seen price
             last_seen_price = current_price
-            log.info(f"Current Market Price: {current_price}")
+            log.info(f"{COLOR_CIAN}Current Market Price: {current_price}{COLOR_FIN}")
 
             # Checkeamos si existen órdenes en nuestro sistema (Redis) que no están abiertas en Binance y deben ser creadas.
             # await restore_not_in_binance_orders(current_price)

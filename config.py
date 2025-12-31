@@ -35,9 +35,30 @@ SELL_MARGIN = 0.7
 # - If price drops to 94,857.5 → we rebuy
 PRICE_CHANGE_THRESHOLD = 0.05
 
-# Percentage added to the sell price after each "would match and take" rejection.
-# We slightly increase the sell price on each retry to improve the chance of the order qualifying as a maker.
-SELL_PRICE_INCREMENT = 0.10
+# Percentage adjustment applied on each retry when Binance rejects an order.
+# This value is used for both TAKE PROFIT and STOP-LOSS orders:
+#
+# TAKE PROFIT (LIMIT_MAKER):
+#   When Binance rejects with "Order would immediately match and take" (-2010):
+#   → Increases the sell price UP by this percentage on each retry
+#   → Makes the order more likely to qualify as a maker order
+#   Example:
+#     Initial sell price = 100 USDT
+#     Retry 1 → 100.10 USDT (100 * 1.001)
+#     Retry 2 → 100.20 USDT
+#     Retry 3 → 100.30 USDT
+#
+# STOP-LOSS (STOP_LIMIT):
+#   When Binance rejects with "Stop price would trigger immediately" (-2010):
+#   → Increases the stop-loss distance DOWN by this percentage on each retry
+#   → Moves the stop price further away from current market price
+#   Example:
+#     Buy price = 100 USDT, STOP_LOSS_PERCENT = 20%
+#     Initial stop = 80 USDT (20% below)
+#     Retry 1 → 79.9 USDT (20.1% below buy price)
+#     Retry 2 → 79.8 USDT (20.2% below buy price)
+#     Retry 3 → 79.7 USDT (20.3% below buy price)
+RETRY_PRICE_ADJUSTMENT_PERCENT = 0.2
 
 # ==============================
 # STOP-LOSS SETTINGS
@@ -52,26 +73,11 @@ STOP_LOSS = True
 # Ignored if STOP_LOSS = False.
 STOP_LOSS_PERCENT = 20  
 
-# Additional percentage below the stop price where the actual stop-limit order’s limit price will be placed.
+# Additional percentage below the stop price where the actual stop-limit order's limit price will be placed.
 # This helps prevent the order from failing during fast price movements.
 # Example: Stop price = 75, SL_LIMIT_OFFSET = 0.5 → limit price = 74.625
 # Ignored if STOP_LOSS = False.
 SL_LIMIT_OFFSET = 0.5
-
-# The percentage by which the stop-loss distance is increased on each retry if Binance 
-# rejects the STOP-LOSS order with the error: "Stop price would trigger immediately".
-#
-# Example:
-#   STOP_LOSS_PERCENT = 0.09   → initial stop is 0.09% below buy price
-#   SL_ADJUST_PERCENT_PER_RETRY = 0.1
-#
-#   If Binance rejects the order:
-#       Retry 1 → stop adjusted to 0.19% below buy price
-#       Retry 2 → stop adjusted to 0.29% below buy price
-#       Retry 3 → stop adjusted to 0.39% below buy price
-#
-# This makes the stop-loss safer on each retry and increases the chance of the order being accepted.
-SL_ADJUST_PERCENT_PER_RETRY = 0.1
 
 # ==============================
 # TIMEOUT SETTINGS

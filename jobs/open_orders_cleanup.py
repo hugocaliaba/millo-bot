@@ -1,6 +1,7 @@
 from persistence.redis_client import redis_client
 from config import TRADE_SYMBOL, REDIS_TP_KEY, REDIS_SL_KEY
 from utils.order_ids import extract_buy_order_id, build_sl_id, build_tp_id
+from utils.api_response import get_result_or_raise
 from persistence.repository import redis_delete_order, redis_get_order
 from core.shared.orders import cancel_order
 from logs.logger_config import get_logger
@@ -23,7 +24,7 @@ async def open_orders_cleanup_job():
     # 1) Get open SELL orders from Binance
     # --------------------------------------------------------
     open_orders_resp = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
-    open_orders = open_orders_resp.data().result  # WebSocket API: access .result for actual data
+    open_orders = get_result_or_raise(open_orders_resp)
 
     open_sell_orders = [o for o in open_orders if getattr(o, "side", None) == "SELL"]
     binance_open_ids = {order.client_order_id for order in open_sell_orders}

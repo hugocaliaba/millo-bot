@@ -49,7 +49,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                     log.info(
                         f"[restore_not_in_binance_orders] "
                         f"Restoring order {order_id} | "
-                        f"current market price={current_price} order price={order_price}"
+                        f"Market price={current_price} Order price={order_price}"
                     )
 
                     order_quantity = order["quantity"]
@@ -97,7 +97,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                     log.info(
                         f"[restore_not_in_binance_orders] "
                         f"Restoring order {order_id} | "
-                        f"current market price={current_price} order stop price={stop_price}"
+                        f"Market price={current_price} Order price={stop_price}"
                     )
 
                     order_quantity = order["quantity"]
