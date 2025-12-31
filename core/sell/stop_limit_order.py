@@ -23,7 +23,7 @@ MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 
-async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_price=None, price=None, is_restore=False):
+async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id):
     """
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """
@@ -40,22 +40,14 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         # 1. BASE CALCULATIONS
         # ---------------------------------------------------------
         # Stop price trigger: percentage below last buy price.
-        # Use the provided stop price if given; otherwise calculate it using the last buy price and the sell margin.
-        if price is not None:
-            base_stop_price = stop_price
-        else:
-            base_stop_price = last_buy_price * (
-                Decimal("1") - Decimal(str(STOP_LOSS_PERCENT)) / Decimal("100")
-            )
+        base_stop_price = last_buy_price * (
+            Decimal("1") - Decimal(str(STOP_LOSS_PERCENT)) / Decimal("100")
+        )
 
         # Limit price: further offset below stop price.
-        # Use the provided limit price if given; otherwise calculate it using the base_stop_price and SL_LIMIT_OFFSET.
-        if stop_price is not None:
-            base_limit_price = price
-        else:
-            base_limit_price = base_stop_price * (
-                Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
-            )
+        base_limit_price = base_stop_price * (
+            Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
+        )
 
         filters = await get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
@@ -86,8 +78,6 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
             new_order_side="SELL",
             new_order_price=formatted_stop_price
         )
-
-        algo_order_slot_available = None # Initialize variable here so it doesn't break later when general_order_slot_available is False.
 
         if (general_order_slot_available):
             algo_order_slot_available = await ensure_algo_order_slot(
@@ -209,15 +199,10 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                 "quantity": formatted_quantity,
                 "is_open_on_binance": False,
             }
-
-        # Do not save the order in Redis when restoring the order in Binance fails
-        # due to no available order slot. In this case, the Redis data of the order should remain unchanged.
-        skip_save_order = is_restore and (not general_order_slot_available or not algo_order_slot_available)
         
         # Save order in Redis
-        if not skip_save_order:
-            new_order_obj = StopLimitSellOrder(**fields)
-            new_order = redis_save_order(new_order_obj, REDIS_SL_KEY)
+        new_order_obj = StopLimitSellOrder(**fields)
+        new_order = redis_save_order(new_order_obj, REDIS_SL_KEY)
 
         # ---------------------------------------------------------
         # 6. LOG BALANCES AFTER PLACING ORDER
