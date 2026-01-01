@@ -20,8 +20,9 @@ log = get_logger()
 
 async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id):
     try:
-        base_balance = await get_balance(BASE_ASSET)
-        quote_balance = await get_balance(QUOTE_ASSET)
+        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+        base_balance = balances[BASE_ASSET]
+        quote_balance = balances[QUOTE_ASSET]
 
         log.info(
             f'Starting LIMIT-MAKER sell process for buy order {buy_order_id}. '
@@ -148,8 +149,9 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id):
         new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
         # Check final balances after order
-        base_balance = await get_balance(BASE_ASSET)
-        quote_balance = await get_balance(QUOTE_ASSET)
+        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+        base_balance = balances[BASE_ASSET]
+        quote_balance = balances[QUOTE_ASSET]
 
         log.info(
             f'Balance after LIMIT-MAKER sell process: '

@@ -28,8 +28,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id):
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """
     try:
-        base_balance = await get_balance(BASE_ASSET)
-        quote_balance = await get_balance(QUOTE_ASSET)
+        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+        base_balance = balances[BASE_ASSET]
+        quote_balance = balances[QUOTE_ASSET]
 
         log.info(
             f"Starting STOP-LIMIT sell process for buy order {buy_order_id}. "
@@ -207,8 +208,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id):
         # ---------------------------------------------------------
         # 6. LOG BALANCES AFTER PLACING ORDER
         # ---------------------------------------------------------
-        base_balance = await get_balance(BASE_ASSET)
-        quote_balance = await get_balance(QUOTE_ASSET)
+        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+        base_balance = balances[BASE_ASSET]
+        quote_balance = balances[QUOTE_ASSET]
 
         log.info(
             f"Balance after STOP-LIMIT sell process: "

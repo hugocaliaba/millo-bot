@@ -15,8 +15,9 @@ REQUIRED_SLOTS = 1
 
 async def place_limit_maker_buy(price):
     try:
-        quote_balance = await get_balance(QUOTE_ASSET)
-        base_balance = await get_balance(BASE_ASSET)
+        balances = await get_balance([QUOTE_ASSET, BASE_ASSET])
+        quote_balance = balances[QUOTE_ASSET]
+        base_balance = balances[BASE_ASSET]
 
         if quote_balance is None or base_balance is None:
             log.error("[place_limit_maker_buy] Error: Balance returned None. Skipping buy.")
@@ -119,8 +120,9 @@ async def place_limit_maker_buy(price):
         log.info(f"[REQUEST TO API] BUY ORDER {order.order_id} PLACED.")
 
         # Show updated balances
-        quote_balance = await get_balance(QUOTE_ASSET)
-        base_balance = await get_balance(BASE_ASSET)
+        balances = await get_balance([QUOTE_ASSET, BASE_ASSET])
+        quote_balance = balances[QUOTE_ASSET]
+        base_balance = balances[BASE_ASSET]
         log.info(
             f"Balance after buying: {quote_balance} {QUOTE_ASSET} "
             f"{base_balance} {BASE_ASSET}"
@@ -159,8 +161,9 @@ async def get_quantity_raw(price):
 async def get_balance_base():
     try:
         global INITIAL_BALANCE
-        current_balance = await get_balance(QUOTE_ASSET)
-        
+        balances = await get_balance([QUOTE_ASSET])
+        current_balance = balances[QUOTE_ASSET]
+
         # Asignar balance inicial la primera vez
         if INITIAL_BALANCE is None:
             INITIAL_BALANCE = current_balance
@@ -169,11 +172,11 @@ async def get_balance_base():
         # Si hay ganancias → usar el balance actual para que las ganancias aumenten el trade size
         if current_balance > INITIAL_BALANCE:
             return current_balance
-        
+
         # Si no hay ganancias → usar el balance inicial
         if current_balance <= INITIAL_BALANCE:
             return INITIAL_BALANCE
-        
+
     except Exception as e:
         log.error(f"[get_balance_base] Error. Unexpected error {e}")
         return INITIAL_BALANCE
