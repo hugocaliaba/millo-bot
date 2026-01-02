@@ -23,19 +23,23 @@ MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 
-async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_price=None, price=None, is_restore=False):
+async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_price=None, price=None, is_restore=False, current_price=None, filters=None, open_orders=None):
     """
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """
     try:
-        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
-        base_balance = balances[BASE_ASSET]
-        quote_balance = balances[QUOTE_ASSET]
+        # Skip balance checks when restoring to save API calls
+        if not is_restore:
+            balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+            base_balance = balances[BASE_ASSET]
+            quote_balance = balances[QUOTE_ASSET]
 
-        log.info(
-            f"Starting STOP-LIMIT sell process for buy order {buy_order_id}. "
-            f"Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}"
-        )
+            log.info(
+                f"Starting STOP-LIMIT sell process for buy order {buy_order_id}. "
+                f"Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}"
+            )
+        else:
+            log.info(f"Starting STOP-LIMIT sell process for buy order {buy_order_id} (restore mode)")
 
         # ---------------------------------------------------------
         # 1. BASE CALCULATIONS
@@ -58,7 +62,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
                 Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
             )
 
-        filters = await get_filters(TRADE_SYMBOL)
+        # Use provided filters to avoid redundant API call during batch restore
+        if filters is None:
+            filters = await get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
 
@@ -85,7 +91,9 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         general_order_slot_available = await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
-            new_order_price=formatted_stop_price
+            new_order_price=formatted_stop_price,
+            current_price=current_price,
+            open_orders=open_orders
         )
 
         algo_order_slot_available = None # Initialize variable here so it doesn't break later when general_order_slot_available is False.
@@ -225,15 +233,17 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         # ---------------------------------------------------------
         # 6. LOG BALANCES AFTER PLACING ORDER
         # ---------------------------------------------------------
-        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
-        base_balance = balances[BASE_ASSET]
-        quote_balance = balances[QUOTE_ASSET]
+        # Skip final balance check when restoring to save API calls
+        if not is_restore:
+            balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+            base_balance = balances[BASE_ASSET]
+            quote_balance = balances[QUOTE_ASSET]
 
-        log.info(
-            f"Balance after STOP-LIMIT sell process: "
-            f"{format(base_balance, 'f')} {BASE_ASSET} and "
-            f"{format(quote_balance, 'f')} {QUOTE_ASSET}"
-        )
+            log.info(
+                f"Balance after STOP-LIMIT sell process: "
+                f"{format(base_balance, 'f')} {BASE_ASSET} and "
+                f"{format(quote_balance, 'f')} {QUOTE_ASSET}"
+            )
 
         return new_order
 

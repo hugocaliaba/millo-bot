@@ -10,7 +10,7 @@ from decimal import Decimal
 log = get_logger()
 
 
-async def ensure_general_order_slot(required_slots, new_order_side, new_order_price=None):
+async def ensure_general_order_slot(required_slots, new_order_side, new_order_price=None, current_price=None, open_orders=None):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
@@ -20,8 +20,10 @@ async def ensure_general_order_slot(required_slots, new_order_side, new_order_pr
         # -------------------------------------------------------------
         # 1) Get current open orders
         # -------------------------------------------------------------
-        response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
-        open_orders = get_result_or_raise(response)
+        # Use provided open_orders to avoid redundant API call during batch restore
+        if open_orders is None:
+            response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
+            open_orders = get_result_or_raise(response)
         current_open_count = len(open_orders)
 
         # -------------------------------------------------------------
@@ -48,7 +50,10 @@ async def ensure_general_order_slot(required_slots, new_order_side, new_order_pr
         # -------------------------------------------------------------
         # 4) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price = Decimal(str(await get_price()))
+        if current_price is None:
+            current_price = Decimal(str(await get_price()))
+        else:
+            current_price = Decimal(str(current_price))
 
         # -------------------------------------------------------------
         # 5) Extract SELL orders (including stop-loss orders)

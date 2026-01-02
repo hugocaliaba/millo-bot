@@ -18,16 +18,20 @@ INITIAL_DELAY_SECONDS = 2
 log = get_logger()
 
 
-async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=None, is_restore=False):
+async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=None, is_restore=False, current_price=None, filters=None, open_orders=None):
     try:
-        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
-        base_balance = balances[BASE_ASSET]
-        quote_balance = balances[QUOTE_ASSET]
+        # Skip balance checks when restoring to save API calls
+        if not is_restore:
+            balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+            base_balance = balances[BASE_ASSET]
+            quote_balance = balances[QUOTE_ASSET]
 
-        log.info(
-            f'Starting LIMIT-MAKER sell process for buy order {buy_order_id}. '
-            f'Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
-        )
+            log.info(
+                f'Starting LIMIT-MAKER sell process for buy order {buy_order_id}. '
+                f'Balance before starting: {base_balance} {BASE_ASSET} and {quote_balance} {QUOTE_ASSET}'
+            )
+        else:
+            log.info(f'Starting LIMIT-MAKER sell process for buy order {buy_order_id} (restore mode)')
 
         # Use the provided sell price if given; otherwise calculate it using the last buy price and the sell margin
         if price is not None:
@@ -38,7 +42,9 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
             )
 
         # Format price and quantity
-        filters = await get_filters(TRADE_SYMBOL)
+        # Use provided filters to avoid redundant API call during batch restore
+        if filters is None:
+            filters = await get_filters(TRADE_SYMBOL)
         step_size = filters["stepSize"]
         tick_size = filters["tickSize"]
 
@@ -63,6 +69,8 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
             new_order_price=formatted_price,
+            current_price=current_price,
+            open_orders=open_orders,
         )
 
         # === API CALL WITH RETRY LOGIC ===============================
@@ -158,16 +166,18 @@ async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=N
             new_order_obj = LimitMakerSellOrder(**fields)
             new_order = redis_save_order(new_order_obj, REDIS_TP_KEY)
 
-        # Check final balances after order
-        balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
-        base_balance = balances[BASE_ASSET]
-        quote_balance = balances[QUOTE_ASSET]
+        # Skip final balance check when restoring to save API calls
+        if not is_restore:
+            # Check final balances after order
+            balances = await get_balance([BASE_ASSET, QUOTE_ASSET])
+            base_balance = balances[BASE_ASSET]
+            quote_balance = balances[QUOTE_ASSET]
 
-        log.info(
-            f'Balance after LIMIT-MAKER sell process: '
-            f'{base_balance} {BASE_ASSET} and '
-            f'{quote_balance} {QUOTE_ASSET}'
-        )
+            log.info(
+                f'Balance after LIMIT-MAKER sell process: '
+                f'{base_balance} {BASE_ASSET} and '
+                f'{quote_balance} {QUOTE_ASSET}'
+            )
 
         return new_order
 

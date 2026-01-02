@@ -3,21 +3,31 @@ from persistence.redis_client import redis_client
 from persistence.repository import redis_get_order
 from core.sell.limit_maker_order import place_limit_maker_sell
 from core.sell.stop_limit_order import place_stop_limit_sell
-from config import SELL_MARGIN, STOP_LOSS
+from config import SELL_MARGIN, STOP_LOSS, TRADE_SYMBOL
 from config import REDIS_TP_KEY, REDIS_SL_KEY
 from utils.order_ids import extract_buy_order_id
+from utils.binance_format import get_filters
+from utils.api_response import get_result_or_raise
+from core.shared.client import client
 from logs.logger_config import get_logger
-
 
 log = get_logger()
 
 
 async def restore_not_in_binance_orders(current_price: Decimal):
     """
-    Checks if any SELL orders where is_open_on_binance = False should be restored 
+    Checks if any SELL orders where is_open_on_binance = False should be restored
     because the current market price is close enough to the original target price.
     """
     try:
+        # -------------------------------
+        # BATCH FETCH SHARED DATA
+        # -------------------------------
+        # Fetch filters and open orders once to reuse across all restore operations
+        filters = await get_filters(TRADE_SYMBOL)
+        response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
+        open_orders = get_result_or_raise(response)
+
         # -------------------------------
         # TAKE PROFIT (LIMIT MAKER)
         # -------------------------------
@@ -60,7 +70,10 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                         last_buy_price=None,
                         buy_order_id=buy_order_id,
                         price=order_price,
-                        is_restore=True
+                        is_restore=True,
+                        current_price=current_price,
+                        filters=filters,
+                        open_orders=open_orders
                     )
 
             except Exception as e:
@@ -110,7 +123,10 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                         buy_order_id=buy_order_id,
                         stop_price=stop_price,
                         price=limit_price,
-                        is_restore=True
+                        is_restore=True,
+                        current_price=current_price,
+                        filters=filters,
+                        open_orders=open_orders
                     )
 
             except Exception as e:
