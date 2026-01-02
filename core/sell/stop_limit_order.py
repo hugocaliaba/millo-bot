@@ -101,7 +101,8 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_pri
         if (general_order_slot_available):
             algo_order_slot_available = await ensure_algo_order_slot(
                 required_slots=REQUIRED_SLOTS,
-                new_order_price=formatted_stop_price
+                new_order_price=formatted_stop_price,
+                current_price=current_price
             )
 
             if (algo_order_slot_available):

@@ -10,7 +10,7 @@ from decimal import Decimal
 log = get_logger()
 
 
-async def ensure_algo_order_slot(required_slots, new_order_price):
+async def ensure_algo_order_slot(required_slots, new_order_price, current_price=None):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
@@ -56,7 +56,10 @@ async def ensure_algo_order_slot(required_slots, new_order_price):
         # -------------------------------------------------------------
         # 5) Fetch market price to evaluate how far SELL orders are
         # -------------------------------------------------------------
-        current_price = Decimal(str(await get_price()))
+        if current_price is None:
+            current_price = Decimal(str(await get_price()))
+        else:
+            current_price = Decimal(str(current_price))
 
         # -------------------------------------------------------------
         # 6) Find the ALGO order farthest from market price
