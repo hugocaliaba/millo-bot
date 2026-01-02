@@ -14,8 +14,8 @@ log = get_logger()
 
 async def restore_not_in_binance_orders(current_price: Decimal):
     """
-    Checks if any cancelled SELL orders should be restored because the
-    current market price is close enough to the original target price.
+    Checks if any SELL orders where is_open_on_binance = False should be restored 
+    because the current market price is close enough to the original target price.
     """
     try:
         # -------------------------------

@@ -10,6 +10,17 @@ services:
       - redis
     command: python main.py
 
+  restore-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.restore
+    container_name: millo_bot_restore
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    command: python restore_service.py
+
   redis:
     image: redis:7
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]

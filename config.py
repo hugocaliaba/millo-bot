@@ -103,3 +103,10 @@ HEALTH_CHECKS = False
 
 REDIS_TP_KEY = "open_orders:limit_maker_sell" # Take profit orders
 REDIS_SL_KEY = "open_orders:stop_limit_sell" # Stop loss orders
+
+# ==============================
+# RESTORE SERVICE SETTINGS
+# ==============================
+
+# How often the restore service checks for orders to restore
+CHECK_INTERVAL_SECONDS = 10
