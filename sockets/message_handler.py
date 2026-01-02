@@ -179,7 +179,7 @@ async def process_last_buy_order():
             buy_price = Decimal(last_buy_order_info.price)
 
             update_last_buy_price(buy_price)
-            await execute_sell(quantity, buy_price, order_id)
+            await execute_sell(quantity, buy_price, order_id, last_seen_price)
 
         elif status == 'PARTIALLY_FILLED':
             log.warning(f"Order partially filled but timeout expired. Canceling order {order_id}")
@@ -195,9 +195,10 @@ async def process_last_buy_order():
                     update_last_buy_price(buy_price)
                     log.warning(f"We will sell the partially filled quantity: {final_executed_qty}")
                     await execute_sell(
-                        quantity=final_executed_qty, 
-                        last_buy_price=buy_price, 
-                        buy_order_id=cancel_response.order_id
+                        quantity=final_executed_qty,
+                        last_buy_price=buy_price,
+                        buy_order_id=cancel_response.order_id,
+                        current_price=last_seen_price
                     )
 
         elif status == 'NEW':
@@ -239,9 +240,10 @@ async def safe_order_cancel(order_id):
 
             update_last_buy_price(buy_price)
             await execute_sell(
-                quantity=quantity, 
-                last_buy_price=buy_price, 
-                buy_order_id=order_data.order_id
+                quantity=quantity,
+                last_buy_price=buy_price,
+                buy_order_id=order_data.order_id,
+                current_price=last_seen_price
             )
 
         elif (order_data and order_data.status == 'PARTIALLY_FILLED'):
@@ -258,9 +260,10 @@ async def safe_order_cancel(order_id):
                 update_last_buy_price(buy_price)
                 log.warning(f"[safe_cancel_order] We will sell the partially filled quantity: {final_executed_qty}")
                 await execute_sell(
-                    quantity=final_executed_qty, 
+                    quantity=final_executed_qty,
                     last_buy_price=buy_price,
-                    buy_order_id=order_data.order_id
+                    buy_order_id=order_data.order_id,
+                    current_price=last_seen_price
                 )
 
     return cancel_response

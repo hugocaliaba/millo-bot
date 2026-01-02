@@ -98,7 +98,8 @@ async def place_limit_maker_buy(price):
         # -----------------------------------------------
         await ensure_general_order_slot(
             required_slots=REQUIRED_SLOTS,
-            new_order_side="BUY"
+            new_order_side="BUY",
+            current_price=price
         )
         log.info(
             f"PLACING BUY ORDER. "

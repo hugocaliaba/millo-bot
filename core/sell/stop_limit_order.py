@@ -23,7 +23,7 @@ MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 
-async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, stop_price=None, price=None, is_restore=False, current_price=None, filters=None, open_orders=None):
+async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, current_price, stop_price=None, price=None, is_restore=False, filters=None, open_orders=None):
     """
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """

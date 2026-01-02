@@ -1,7 +1,6 @@
 from core.shared.client import client
 from config import TRADE_SYMBOL
 from logs.logger_config import get_logger
-from core.shared.price import get_price
 from core.shared.orders import cancel_order, get_max_open_algo_orders
 from utils.api_response import get_result_or_raise
 from persistence.repository import redis_update_order
@@ -10,7 +9,7 @@ from decimal import Decimal
 log = get_logger()
 
 
-async def ensure_algo_order_slot(required_slots, new_order_price, current_price=None):
+async def ensure_algo_order_slot(required_slots, new_order_price, current_price):
     try:
         # -------------------------------------------------------------
         # 0) Initialize return value
@@ -54,12 +53,9 @@ async def ensure_algo_order_slot(required_slots, new_order_price, current_price=
         )
 
         # -------------------------------------------------------------
-        # 5) Fetch market price to evaluate how far SELL orders are
+        # 5) Convert current price to Decimal
         # -------------------------------------------------------------
-        if current_price is None:
-            current_price = Decimal(str(await get_price()))
-        else:
-            current_price = Decimal(str(current_price))
+        current_price = Decimal(str(current_price))
 
         # -------------------------------------------------------------
         # 6) Find the ALGO order farthest from market price

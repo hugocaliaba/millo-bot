@@ -18,7 +18,7 @@ INITIAL_DELAY_SECONDS = 2
 log = get_logger()
 
 
-async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, price=None, is_restore=False, current_price=None, filters=None, open_orders=None):
+async def place_limit_maker_sell(quantity, last_buy_price, buy_order_id, current_price, price=None, is_restore=False, filters=None, open_orders=None):
     try:
         # Skip balance checks when restoring to save API calls
         if not is_restore:
