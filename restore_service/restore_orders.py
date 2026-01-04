@@ -3,12 +3,10 @@ from persistence.redis_client import redis_client
 from persistence.repository import redis_get_order
 from core.sell.limit_maker_order import place_limit_maker_sell
 from core.sell.stop_limit_order import place_stop_limit_sell
-from config import SELL_MARGIN, STOP_LOSS, TRADE_SYMBOL
+from config import SELL_MARGIN, TRADE_SYMBOL
 from config import REDIS_TP_KEY, REDIS_SL_KEY
 from utils.order_ids import extract_buy_order_id
 from utils.binance_format import get_filters
-from utils.api_response import get_result_or_raise
-from core.shared.client import client
 from logs.logger_config import get_logger
 
 log = get_logger()
@@ -23,10 +21,8 @@ async def restore_not_in_binance_orders(current_price: Decimal):
         # -------------------------------
         # BATCH FETCH SHARED DATA
         # -------------------------------
-        # Fetch filters and open orders once to reuse across all restore operations
+        # Fetch filters once to reuse across all restore operations
         filters = await get_filters(TRADE_SYMBOL)
-        response = await client.websocket_api.open_orders_status(symbol=TRADE_SYMBOL)
-        open_orders = get_result_or_raise(response)
 
         # -------------------------------
         # TAKE PROFIT (LIMIT MAKER)
@@ -47,7 +43,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                 order_price = order["price"]
 
                 # Calculate price difference in percentage.
-                # Example:  If price_diff_percent is 15%, it means that the current market price 
+                # Example:  If price_diff_percent is 15%, it means that the current market price
                 #           differs from the order price by an amount equal to 15% of the order price.
                 price_diff_percent = abs(current_price - order_price) / order_price * Decimal('100')
 
@@ -72,8 +68,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                         price=order_price,
                         is_restore=True,
                         current_price=current_price,
-                        filters=filters,
-                        open_orders=open_orders
+                        filters=filters
                     )
 
             except Exception as e:
@@ -98,7 +93,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                 stop_price = order["stop_price"]
 
                 # Calculate price difference in percentage.
-                # Example:  If price_diff_percent is 15%, it means that the current market price 
+                # Example:  If price_diff_percent is 15%, it means that the current market price
                 #           differs from the order stop price by an amount equal to 15% of the order stop price.
                 price_diff_percent = abs(current_price - stop_price) / stop_price * Decimal('100')
 
@@ -125,8 +120,7 @@ async def restore_not_in_binance_orders(current_price: Decimal):
                         price=limit_price,
                         is_restore=True,
                         current_price=current_price,
-                        filters=filters,
-                        open_orders=open_orders
+                        filters=filters
                     )
 
             except Exception as e:

@@ -23,7 +23,7 @@ MAX_RETRIES = 10
 INITIAL_DELAY_SECONDS = 2
 
 
-async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, current_price, stop_price=None, price=None, is_restore=False, filters=None, open_orders=None):
+async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, current_price, stop_price=None, price=None, is_restore=False, filters=None):
     """
     Place a STOP-LIMIT SELL order for the amount purchased by a previous buy order.
     """
@@ -92,8 +92,7 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, current_
             required_slots=REQUIRED_SLOTS,
             new_order_side="SELL",
             new_order_price=formatted_stop_price,
-            current_price=current_price,
-            open_orders=open_orders
+            current_price=current_price
         )
 
         algo_order_slot_available = None # Initialize variable here so it doesn't break later when general_order_slot_available is False.
