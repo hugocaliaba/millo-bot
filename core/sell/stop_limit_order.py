@@ -174,9 +174,16 @@ async def place_stop_limit_sell(quantity, last_buy_price, buy_order_id, current_
                             adjustment_percent += Decimal(str(RETRY_PRICE_ADJUSTMENT_PERCENT))
 
                             # Recalculate with deeper SL
-                            current_stop_price = last_buy_price * (
-                                Decimal("1") - (Decimal(str(STOP_LOSS_PERCENT)) + adjustment_percent) / Decimal("100")
-                            )
+                            if last_buy_price is not None:
+                                # Normal mode: recalculate from buy price
+                                current_stop_price = last_buy_price * (
+                                    Decimal("1") - (Decimal(str(STOP_LOSS_PERCENT)) + adjustment_percent) / Decimal("100")
+                                )
+                            else:
+                                # Restore mode: adjust from base stop price since we don't have last_buy_price
+                                current_stop_price = base_stop_price * (
+                                    Decimal("1") - adjustment_percent / Decimal("100")
+                                )
 
                             current_limit_price = current_stop_price * (
                                 Decimal("1") - Decimal(str(SL_LIMIT_OFFSET)) / Decimal("100")
