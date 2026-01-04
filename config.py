@@ -26,14 +26,14 @@ TRADE_SIZE = 167
 # We want to place a sell order at a percentage above our buy price.
 # For example, if we buy BTC at 95,000 USDT and SELL_MARGIN = 0.15 (%),
 # we will place a sell order at 95,142.5 USDT (95,000 * 1.0015).
-SELL_MARGIN = 0.7
+SELL_MARGIN = 0.5
 
 # Price change threshold to trigger a rebuy (percentage):
 # If the market moves up or down by this percentage from our last buy price, we rebuy.
 # Example: Last buy price = 95,000 USDT, PRICE_CHANGE_THRESHOLD = 0.15 (%)
 # - If price rises to 95,142.5 → we rebuy
 # - If price drops to 94,857.5 → we rebuy
-PRICE_CHANGE_THRESHOLD = 0.05
+PRICE_CHANGE_THRESHOLD = 0.1
 
 # Percentage adjustment applied on each retry when Binance rejects an order.
 # This value is used for both TAKE PROFIT and STOP-LOSS orders:
@@ -109,4 +109,4 @@ REDIS_SL_KEY = "open_orders:stop_limit_sell" # Stop loss orders
 # ==============================
 
 # How often the restore service checks for orders to restore
-CHECK_INTERVAL_SECONDS = 10
+CHECK_INTERVAL_SECONDS = 15

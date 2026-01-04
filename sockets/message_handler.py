@@ -64,12 +64,13 @@ async def handle_price_update(data):
             if not (is_first_buy or price_moved_enough):
                 log.info(
                     f"{COLOR_CIAN}Waiting for price to move {PRICE_CHANGE_THRESHOLD}% "
-                    f"from last buy price: {float(last_buy_price):.2f} {BASE_ASSET}{COLOR_FIN}"
+                    f"from last buy price: {float(last_buy_price):.5f} {BASE_ASSET} "
+                    f"(current: {float(current_price):.5f}, change: {float(price_change):.4f}%){COLOR_FIN}"
                 )
                 return
 
             log.info(
-                f"[TRADE SOCKET] BUY oportunity {float(current_price):.2f}. "
+                f"[TRADE SOCKET] BUY oportunity {float(current_price):.5f}. "
                 f"Other BUY oportunities blocked till filled."
             )
 
