@@ -13,7 +13,7 @@ INITIAL_BALANCE = None
 REQUIRED_SLOTS = 1
 
 
-async def place_limit_maker_buy(price):
+async def place_limit_maker_buy(price, bid):
     try:
         balances = await get_balance([QUOTE_ASSET, BASE_ASSET])
         quote_balance = balances[QUOTE_ASSET]
@@ -71,10 +71,11 @@ async def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 4) Determine price
         # -----------------------------------------------
-        # Use current market price to place maker order
-        # Place slightly below mid-price to ensure it acts as a maker order
-        raw_limit_price = Decimal(str(price)) * Decimal('0.9999')
+        # Use bid price to place maker order
+        # Place 3 ticks below bid to guarantee maker status
         tick_size = filters["tickSize"]
+        tick_size_decimal = Decimal(str(tick_size))
+        raw_limit_price = Decimal(str(bid)) - (tick_size_decimal * 3)
         limit_price = format_price(raw_limit_price, tick_size)
 
         # -----------------------------------------------

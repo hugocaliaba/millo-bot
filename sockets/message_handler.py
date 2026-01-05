@@ -78,7 +78,7 @@ async def handle_price_update(data):
 
         # --------- UNLOCKED SECTION (slow / network ops) --------- #
 
-        last_buy_order_info = await place_limit_maker_buy(current_price)
+        last_buy_order_info = await place_limit_maker_buy(current_price, bid)
 
         # Si last_order_info es None significa que la orden de compra no se coloco.
         # Desbloqueamos para que pueda volver a intentar poner otra.
