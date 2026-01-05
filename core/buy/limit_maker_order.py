@@ -71,12 +71,9 @@ async def place_limit_maker_buy(price):
         # -----------------------------------------------
         # 4) Determine price
         # -----------------------------------------------
-        # Get best BID to place maker order
-        response = await client.websocket_api.depth(symbol=TRADE_SYMBOL, limit=5)
-        orderbook = get_result_or_raise(response)
-        best_bid = Decimal(orderbook.bids[0][0])
-
-        raw_limit_price = best_bid * 1  # Adjust multiplier if desired
+        # Use current market price to place maker order
+        # Place slightly below mid-price to ensure it acts as a maker order
+        raw_limit_price = Decimal(str(price)) * Decimal('0.9999')
         tick_size = filters["tickSize"]
         limit_price = format_price(raw_limit_price, tick_size)
 

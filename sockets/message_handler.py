@@ -65,7 +65,6 @@ async def handle_price_update(data):
                 log.info(
                     f"{COLOR_CIAN}Waiting for price to move {PRICE_CHANGE_THRESHOLD}% "
                     f"from last buy price: {float(last_buy_price):.5f} {BASE_ASSET} "
-                    f"(current: {float(current_price):.5f}, change: {float(price_change):.4f}%){COLOR_FIN}"
                 )
                 return
 
