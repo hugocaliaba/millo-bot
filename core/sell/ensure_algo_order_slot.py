@@ -40,7 +40,6 @@ async def ensure_algo_order_slot(required_slots, new_order_price, current_price)
             # 3) Get Binance max open algo orders limit
             # -------------------------------------------------------------
             max_open_orders = await get_max_open_algo_orders(symbol=TRADE_SYMBOL)
-            max_open_orders = 2 # ONLY FOR TESTING. DELETE!
             if not max_open_orders:
                 log.error("[ensure_algo_order_slot] Error: Unable to get algo orders limit from Binance.")
                 raise
