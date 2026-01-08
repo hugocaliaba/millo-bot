@@ -1,4 +1,4 @@
-from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE
+from config import QUOTE_ASSET, BASE_ASSET, TRADE_SYMBOL, TRADE_SIZE, RETRY_PRICE_ADJUSTMENT_PERCENT
 from core.shared.balance import get_balance
 from utils.binance_format import get_filters, format_price, format_quantity
 from utils.api_response import get_result_or_raise
@@ -6,11 +6,14 @@ from core.sell.ensure_general_order_slot import ensure_general_order_slot
 from decimal import Decimal
 from logs.logger_config import get_logger
 from core.shared.client import client
+import asyncio
 
 log = get_logger()
 
 INITIAL_BALANCE = None
 REQUIRED_SLOTS = 1
+MAX_RETRIES = 10
+INITIAL_DELAY_SECONDS = 1
 
 
 async def place_limit_maker_buy(price, bid):
@@ -71,11 +74,9 @@ async def place_limit_maker_buy(price, bid):
         # -----------------------------------------------
         # 4) Determine price
         # -----------------------------------------------
-        # Use bid price to place maker order
-        # Place 3 ticks below bid to guarantee maker status
+        # Use current market price as the price of the maker order
         tick_size = filters["tickSize"]
-        tick_size_decimal = Decimal(str(tick_size))
-        raw_limit_price = Decimal(str(bid)) - (tick_size_decimal * 3)
+        raw_limit_price = Decimal(str(price))
         limit_price = format_price(raw_limit_price, tick_size)
 
         # -----------------------------------------------
@@ -99,24 +100,64 @@ async def place_limit_maker_buy(price, bid):
             new_order_side="BUY",
             current_price=price
         )
-        log.info(
-            f"PLACING BUY ORDER. "
-            f"Price: {limit_price} {QUOTE_ASSET} Quantity: {quantity} {BASE_ASSET}"
-        )
 
         # -----------------------------------------------
-        # 7) Send order to Binance
+        # 7) Send order to Binance with retry logic
         # -----------------------------------------------
-        response = await client.websocket_api.order_place(
-            symbol=TRADE_SYMBOL,
-            side="BUY",
-            type="LIMIT_MAKER", # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
-            quantity=str(quantity),
-            price=str(limit_price)
-        )
-        order = get_result_or_raise(response)
+        attempts = 0
+        delay = INITIAL_DELAY_SECONDS
+        current_price = limit_price  # start with calculated price
 
-        log.info(f"[REQUEST TO API] BUY ORDER {order.order_id} PLACED.")
+        while attempts < MAX_RETRIES:
+            try:
+                log.info(
+                    f"[REQUEST TO API] Attempt {attempts + 1}/{MAX_RETRIES} - "
+                    f"Placing LIMIT BUY. Price: {current_price} {QUOTE_ASSET} Qty: {quantity} {BASE_ASSET}"
+                )
+
+                response = await client.websocket_api.order_place(
+                    symbol=TRADE_SYMBOL,
+                    side="BUY",
+                    type="LIMIT_MAKER",  # Automatically canceled if it would fill immediately as a taker. This prevents taker fees.
+                    quantity=str(quantity),
+                    price=str(current_price)
+                )
+                order = get_result_or_raise(response)
+
+                log.info(f"[REQUEST RESPONSE] BUY order placed successfully. Binance ID: {order.order_id}")
+                break  # Successful, exit retry loop
+
+            except Exception as api_error:
+                error_msg = str(api_error).lower()
+                attempts += 1
+
+                log.warning(
+                    f"[place_limit_maker_buy] Failed to place buy order (Attempt {attempts}/{MAX_RETRIES}). "
+                    f"Error: {api_error}"
+                )
+
+                # All attempts exhausted
+                if attempts >= MAX_RETRIES:
+                    log.error(
+                        f"[place_limit_maker_buy] All {MAX_RETRIES} attempts failed. "
+                        f"Unable to place buy order."
+                    )
+                    raise  # Re-raise final error
+
+                # Decrease the price when Binance rejects the order because it would be a taker.
+                # We slightly decrease the buy price on each retry to improve the chance of the order qualifying as a maker.
+                # Binance error code → 2010
+                if "immediately match and take" in error_msg or '2010' in error_msg:
+                    decrement_factor = Decimal("1") - (Decimal(str(RETRY_PRICE_ADJUSTMENT_PERCENT)) / Decimal("100"))
+                    new_raw_price = Decimal(current_price) * decrement_factor
+                    current_price = format_price(new_raw_price, tick_size)
+
+                    log.warning(
+                        f"[place_limit_maker_buy] Decreasing buy price by {RETRY_PRICE_ADJUSTMENT_PERCENT}% → "
+                        f"New price: {current_price}"
+                    )
+
+                await asyncio.sleep(delay)
 
         # Show updated balances
         balances = await get_balance([QUOTE_ASSET, BASE_ASSET])
