@@ -5,6 +5,7 @@ from core.shared.orders import cancel_order, get_order
 from logs.logger_config import get_logger, COLOR_CIAN, COLOR_FIN
 from decimal import Decimal
 import asyncio
+import time
 
 log = get_logger()
 
@@ -13,6 +14,12 @@ last_buy_price = None   # Precio de la ultima compra.
 last_buy_order_info = None  # La informacion de la ultima orden de compra que pusimos (BUY NEW).
 last_seen_price = None  # Último precio recibido por el socket
 price_update_lock = asyncio.Lock()  # Prevents race conditions when processing price updates
+
+# Exponential backoff for failed buy attempts
+buy_failure_count = 0  # Number of consecutive failed buy attempts
+last_buy_failure_time = None  # Timestamp of the last failed buy attempt
+BASE_BACKOFF_SECONDS = 5  # Initial backoff time in seconds
+MAX_BACKOFF_SECONDS = 300  # Maximum backoff time (5 minutes)
 
 
 async def handle_price_update(data):
@@ -68,6 +75,17 @@ async def handle_price_update(data):
                 )
                 return
 
+            # Check if we should wait due to exponential backoff from previous failed attempts
+            if should_wait_for_backoff():
+                backoff_time = calculate_backoff_time()
+                elapsed = time.time() - last_buy_failure_time
+                remaining = backoff_time - elapsed
+                log.info(
+                    f"{COLOR_CIAN}[EXPONENTIAL BACKOFF] Waiting {remaining:.1f}s more "
+                    f"before next buy attempt (failure #{buy_failure_count}){COLOR_FIN}"
+                )
+                return
+
             log.info(
                 f"[TRADE SOCKET] BUY oportunity {float(current_price):.5f}. "
                 f"Other BUY oportunities blocked till filled."
@@ -83,9 +101,13 @@ async def handle_price_update(data):
         # Si last_order_info es None significa que la orden de compra no se coloco.
         # Desbloqueamos para que pueda volver a intentar poner otra.
         if last_buy_order_info is None:
+            record_buy_failure()  # Track failed attempt for exponential backoff
             async with price_update_lock:
                 is_position_active = False
             return
+
+        # Buy order was placed successfully - reset backoff tracking
+        reset_buy_backoff()
 
         buy_order_id = last_buy_order_info.order_id
         await asyncio.sleep(2)  # Wait so the order we will monitor exists.
@@ -276,6 +298,69 @@ def update_last_buy_price(price):
     global last_buy_price
     last_buy_price = price
     log.info(f"Last buy price updated to: {last_buy_price}")
+
+
+# Failed buy attempts backoff functions
+
+def calculate_backoff_time():
+    """
+    Calculate the exponential backoff time based on the number of consecutive failures.
+    Returns the number of seconds to wait before attempting another buy.
+
+    Formula: min(BASE_BACKOFF_SECONDS * 2^failure_count, MAX_BACKOFF_SECONDS)
+    Examples:
+        - 1st failure: 5 seconds
+        - 2nd failure: 10 seconds
+        - 3rd failure: 20 seconds
+        - 4th failure: 40 seconds
+        - 5th failure: 80 seconds
+        - 6th failure: 160 seconds
+        - 7th+ failure: 300 seconds (capped)
+    """
+    if buy_failure_count == 0:
+        return 0
+
+    backoff = BASE_BACKOFF_SECONDS * (2 ** (buy_failure_count - 1))
+    return min(backoff, MAX_BACKOFF_SECONDS)
+
+
+def should_wait_for_backoff():
+    """
+    Check if we should wait before attempting another buy due to exponential backoff.
+    Returns True if we're still in the backoff period, False otherwise.
+    """
+    if last_buy_failure_time is None or buy_failure_count == 0:
+        return False
+
+    backoff_time = calculate_backoff_time()
+    elapsed_time = time.time() - last_buy_failure_time
+
+    return elapsed_time < backoff_time
+
+
+def reset_buy_backoff():
+    """
+    Reset the exponential backoff tracking variables.
+    Called when a buy order is successfully placed.
+    """
+    global buy_failure_count, last_buy_failure_time
+    buy_failure_count = 0
+    last_buy_failure_time = None
+
+
+def record_buy_failure():
+    """
+    Record a failed buy attempt for exponential backoff tracking.
+    """
+    global buy_failure_count, last_buy_failure_time
+    buy_failure_count += 1
+    last_buy_failure_time = time.time()
+
+    backoff_time = calculate_backoff_time()
+    log.warning(
+        f"[EXPONENTIAL BACKOFF] Buy order failed (attempt #{buy_failure_count}). "
+        f"Waiting {backoff_time}s before next buy attempt."
+    )
 
 
 
