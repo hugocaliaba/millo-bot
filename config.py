@@ -9,14 +9,7 @@ BASE_ASSET = "SOL"
 QUOTE_ASSET = "USDT"
 
 # The market pair we trade on Binance (e.g., BTC + USDT = BTCUSDT).
-TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET
-
-# ==============================
-# TRADE SIZE & POSITION SETTINGS
-# ==============================
-
-# The balance is divided into 50 portions; each trade uses one portion
-TRADE_SIZE = 167
+TRADE_SYMBOL = BASE_ASSET + QUOTE_ASSET                                                                                          
 
 # ==========================
 # SELL & REBUY SETTINGS
@@ -26,14 +19,14 @@ TRADE_SIZE = 167
 # We want to place a sell order at a percentage above our buy price.
 # For example, if we buy BTC at 95,000 USDT and SELL_MARGIN = 0.15 (%),
 # we will place a sell order at 95,142.5 USDT (95,000 * 1.0015).
-SELL_MARGIN = 0.5
+SELL_MARGIN = 0.15
 
 # Price change threshold to trigger a rebuy (percentage):
 # If the market moves up or down by this percentage from our last buy price, we rebuy.
 # Example: Last buy price = 95,000 USDT, PRICE_CHANGE_THRESHOLD = 0.15 (%)
 # - If price rises to 95,142.5 → we rebuy
 # - If price drops to 94,857.5 → we rebuy
-PRICE_CHANGE_THRESHOLD = 0.1
+PRICE_CHANGE_THRESHOLD = 0.15
 
 # Percentage adjustment applied on each retry when Binance rejects an order.
 # This value is used for both TAKE PROFIT and STOP-LOSS orders:
@@ -71,13 +64,34 @@ STOP_LOSS = True
 # The percentage drop from the buy price that triggers the stop-loss.
 # Example: Buy at 100 USDT, STOP_LOSS_PERCENT = 25 → stop triggers at 75 USDT.
 # Ignored if STOP_LOSS = False.
-STOP_LOSS_PERCENT = 20  
+STOP_LOSS_PERCENT = 15  
 
 # Additional percentage below the stop price where the actual stop-limit order's limit price will be placed.
 # This helps prevent the order from failing during fast price movements.
 # Example: Stop price = 75, SL_LIMIT_OFFSET = 0.5 → limit price = 74.625
 # Ignored if STOP_LOSS = False.
 SL_LIMIT_OFFSET = 0.5
+
+# ==============================
+# TRADE SIZE & POSITION SETTINGS
+# ==============================
+
+# The balance is divided into the portions specified here; each trade uses one portion
+# We want the bot to survive a continuous price drop until it reaches the stop-loss zone where recovery begins.
+#                                                                                                                                                               
+# Example:                                                                                                                                                                                                                                                                                        
+#   1. Price drops continuously: Bot buys every 0.1% (PRICE_CHANGE_THRESHOLD)                                                                            
+#   2. Balance depletes: Each buy spends INITIAL_BALANCE / TRADE_SIZE                                                                                    
+#   3. Stop-losses placed: Each at -20% (STOP_LOSS_PERCENT) from buy price                                                                               
+#   4. Price must recover: Eventually hits stop-loss levels and recovers 80% of capital                                                                  
+#                                                                                                                                                    
+# The Key Insight:                                                                                                                                                                                                                                                                                          
+#   How far can price drop before hitting the first stop-loss?                                                                                                                                                                                                                                             
+#   If the bot buys at $100, the stop-loss is at $80 (20% drop). During that 20% drop, the bot buys every 0.1%:                                                                                                                                                                                           
+#   Number of buys during a 20% drop = 20% / 0.1% = 200 buys                                                                                                                                                                                                                             
+#   So the bot needs enough balance for 200 consecutive buys before stop-losses start triggering and recovering balance.                                                                                                                                                                                  
+#   The Formula: TRADE_SIZE = STOP_LOSS_PERCENT / PRICE_CHANGE_THRESHOLD                                                                                                                                                                                                                                                       
+TRADE_SIZE = STOP_LOSS_PERCENT / PRICE_CHANGE_THRESHOLD    
 
 # ==============================
 # TIMEOUT SETTINGS
