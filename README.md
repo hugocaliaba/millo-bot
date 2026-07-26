@@ -4,7 +4,7 @@ An automated cryptocurrency trading bot for Binance that implements a market-mak
 
 ## Strategy
 
-The bot monitors the SOL/USDT order book in real time via WebSocket. When the market price moves more than `PRICE_CHANGE_THRESHOLD` percent from the last buy price, it places a `LIMIT_MAKER` buy order (zero taker fees). Once the buy fills, it immediately places a `LIMIT_MAKER` sell order at `SELL_MARGIN` percent above the buy price. If the exchange's open-order limit is reached, the sell order farthest from the current price is cancelled and saved to disk so it can be restored later.
+The bot monitors the given pair order book in real time via WebSocket. When the market price moves more than `PRICE_CHANGE_THRESHOLD` percent from the last buy price, it places a `LIMIT_MAKER` buy order (zero taker fees). Once the buy fills, it immediately places a `LIMIT_MAKER` sell order at `SELL_MARGIN` percent above the buy price. If the exchange's open-order limit is reached, the sell order farthest from the current price is cancelled and saved to disk so it can be restored later.
 
 ## Requirements
 
