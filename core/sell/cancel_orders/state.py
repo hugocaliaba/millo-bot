@@ -1,1 +1,2 @@
-cancelled_sell_orders = [] # Almacenamiento en memoria (RAM) de las ordenes de venta canceladas.
+# In-memory list of sell orders cancelled to free up Binance open-order slots.
+cancelled_sell_orders: list[dict] = []

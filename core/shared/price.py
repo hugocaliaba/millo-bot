@@ -1,6 +1,6 @@
 from config import TRADE_SYMBOL
-from logs.logger_config import get_logger
 from core.shared.client import client
+from logs.logger_config import get_logger
 
 log = get_logger()
 
@@ -8,7 +8,7 @@ log = get_logger()
 def get_price():
     try:
         response = client.rest_api.ticker_price(symbol=TRADE_SYMBOL)
-        ticker_wrapper = response.data() 
+        ticker_wrapper = response.data()
         ticker = ticker_wrapper.actual_instance
 
         if not ticker or not hasattr(ticker, "price"):
