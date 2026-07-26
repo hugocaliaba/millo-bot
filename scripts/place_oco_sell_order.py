@@ -1,5 +1,5 @@
-from core.shared.client import client
 from config import TRADE_SYMBOL
+from core.shared.client import client
 
 quantity = '0.5',
 tp_price = '131.20'

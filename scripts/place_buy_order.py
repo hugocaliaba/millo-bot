@@ -1,6 +1,7 @@
- 
-from core.shared.client import client
+
 from config import TRADE_SYMBOL
+from core.shared.client import client
+
 
 def place_buy_order():
     response = client.rest_api.new_order(

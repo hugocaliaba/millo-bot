@@ -1,10 +1,10 @@
 from decimal import Decimal
-from config import SELL_MARGIN, STOP_LOSS
-from core.sell.limit_sell_order import place_limit_sell
-from core.sell.oco_sell_order import place_oco_sell
-from core.sell.cancel_orders.file import save_cancelled_orders_to_file
-from logs.logger_config import get_logger
+
 import core.sell.cancel_orders.state as state
+from config import SELL_MARGIN
+from core.sell.cancel_orders.file import save_cancelled_orders_to_file
+from core.sell.limit_sell_order import place_limit_sell
+from logs.logger_config import get_logger
 
 log = get_logger()
 
@@ -50,11 +50,13 @@ async def restore_cancelled_sell_orders(current_price: Decimal):
                 )
 
                 # Adjust last_buy_price based on SELL_MARGIN percentage below target
-                adjusted_last_buy_price = target_price / (Decimal('1') + Decimal(str(SELL_MARGIN)) / Decimal('100'))
+                adjusted_last_buy_price = target_price / (
+                    Decimal("1") + Decimal(str(SELL_MARGIN)) / Decimal("100")
+                )
 
                 await place_limit_sell(
                     buy_quantity=order["quantity"],
-                    last_buy_price=adjusted_last_buy_price, 
+                    last_buy_price=adjusted_last_buy_price,
                     buy_order_id=order.get("original_buy_order_id")
                 )
 
@@ -65,4 +67,6 @@ async def restore_cancelled_sell_orders(current_price: Decimal):
                 log.info("[RESTORE SELL] Sell order created and removed from cancelled list.")
 
         except Exception as e:
-            log.error(f"[RESTORE SELL] Error restoring cancelled sell order {order['orderId']}: {e}")
+            log.error(
+                f"[RESTORE SELL] Error restoring cancelled sell order {order['orderId']}: {e}"
+            )

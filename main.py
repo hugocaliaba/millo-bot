@@ -1,20 +1,17 @@
 import asyncio
-from sockets.connect import connect_trade_socket
-from health_checks.ensure_sell_orders import ensure_sell_orders
-from core.sell.cancel_orders.file import load_cancelled_orders_from_file
+
 from config import HEALTH_CHECKS
+from core.sell.cancel_orders.file import load_cancelled_orders_from_file
+from health_checks.ensure_sell_orders import ensure_sell_orders
+from sockets.connect import connect_trade_socket
 
 
-async def main():
-    # Load cancelled sell orders in memory (RAM)
+async def main() -> None:
     load_cancelled_orders_from_file()
 
-    # Start trade and user sockets
     trade_task = asyncio.create_task(connect_trade_socket())
-
     tasks = [trade_task]
 
-    # Start health check tasks only if enabled
     if HEALTH_CHECKS:
         health_task = asyncio.create_task(ensure_sell_orders(trade_task))
         tasks.append(health_task)
@@ -24,8 +21,3 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
-
-
-
-
-
